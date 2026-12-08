@@ -309,7 +309,7 @@ button.chip:hover{background:var(--accent-soft);color:var(--accent)}
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#f3f5f9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b1020" media="(prefers-color-scheme: dark)">
-<script>window.__web="134";</script>
+<script>window.__web="135";</script>
 </head>
 <body>
 <div class="wrap">
@@ -2071,7 +2071,7 @@ function fiUp(S){const e=fiUpOk(S);if(e)return e;const F=S.firm,l=(F.lvl||0)+1,s
   S.cash-=c;addL(S,'Firma: Ausbau',-c);F.lvl=l;if(l===2)F.cap+=c*0.5;logMsg(S,'Deine Firma ist jetzt '+(l===2?'ein Konzern (AG)':'ein Mittelständler')+': bis zu '+st.max+' Mitarbeiter.');return null;}
 // Börsengang (nur Konzern): Hälfte der Aktien verkaufen, Vorstand leitet, du bekommst Dividende auf deinen Anteil
 function fiIpoOk(S){const F=S.firm;if(!F||(F.lvl||0)<2)return 'Börsengang geht nur als Konzern.';if(F.ipo)return 'Deine Firma ist schon an der Börse.';return null;}
-function fiIpo(S){const e=fiIpoOk(S);if(e)return e;{const lx=fiLocOf(S);if(lx){delete lx.bz;lx.vac=1;}}const F=S.firm,v=fiValue(S)*0.5*0.95;S.cash+=v;addL(S,'Börsengang',v);
+function fiIpo(S){const e=fiIpoOk(S);if(e)return e;if(S.firm.kasse>0){const k=S.firm.kasse;S.firm.kasse=0;S.cash+=k;addL(S,'Firma: Entnahme Firmenkonto',k);}{const lx=fiLocOf(S);if(lx){delete lx.bz;lx.vac=1;}}const F=S.firm,v=fiValue(S)*0.5*0.95;S.cash+=v;addL(S,'Börsengang',v);
   F.tot=akTot(S);F.kurs=Math.max(0.01,fiFairK(S));F.kurs0=F.kurs;F.k1=F.kurs;F.ipo=true;F.own=F.tot/2;F.share=0.5;F.gf=true;F.ipoDay=S.day;F.mref=S.prices[FV_ETF]?S.prices[FV_ETF].p:null;
   logMsg(S,'Börsengang! Du verkaufst die Hälfte deiner Aktien für '+Math.round(v)+' € (nach 5 % Bankgebühren). Die andere Hälfte, '+(F.tot/2).toLocaleString('de-DE')+' Aktien zu je '+F.kurs.toFixed(2).replace('.',',')+' €, liegt in deinem Depot. Ein Vorstand leitet den Konzern, du bekommst Dividende.');return null;}
 // Eigene AG-Aktien nach dem Börsengang: Kurs folgt Börse (Welt-ETF) und Gewinn, Verkauf nach 6 Monaten Sperrfrist
@@ -2101,9 +2101,9 @@ function fiLead(S){return !!S.firm&&!S.firm.gf;}
 // Führst du selbst, zahlt dir die Firma ein Geschäftsführergehalt (gleiche Höhe wie ein fremder Geschäftsführer)
 function fiOwnPay(S){return fiLead(S)&&!S.retired?fiGfCost(S):0;}
 function fiAvg(S){const h=S.firm.prof;return h.length?h.reduce((a,b)=>a+b,0)/h.length:fiExp(S);}
-function fiExp(S){const F=S.firm;return F.emp*fiCost(S)*(fiMargin(S)*(F.inv>0?0.85:1)*fiFill(S)-1)-fiGfCost(S);}
-function fiGfCost(S,rev){const F=S.firm,lf=fiLf(S);if(rev==null)rev=F?F.emp*fiCost(S)*fiMargin(S)*(F.inv>0?0.85:1)*fiFill(S):0;const b=300000*lf;return (1500*lf+0.08*Math.min(rev,b)+0.01*Math.max(0,rev-b))*(S.fiH&&F&&F.gf?FI_HOLD_GF:1);}
-function fiValue(S){const F=S.firm;if(!F)return 0;if(F.ipo&&F.kurs>0)return F.kurs*F.own;return ((F.gmbh?F.cap:0)+Math.max(0,fiAvg(S)*12*3))*(F.ipo?F.share:1);}
+function fiExp(S){const F=S.firm;return F.emp*fiCost(S)*(fiMargin(S)*(F.inv>0?0.85:1)*fiFill(S)*fiGq(F).r-1)-fiGfCost(S);}
+function fiGfCost(S,rev){const F=S.firm,lf=fiLf(S);if(rev==null)rev=F?F.emp*fiCost(S)*fiMargin(S)*(F.inv>0?0.85:1)*fiFill(S)*fiGq(F).r:0;const b=300000*lf;return (1500*lf+0.08*Math.min(rev,b)+0.01*Math.max(0,rev-b))*(S.fiH&&F&&F.gf?FI_HOLD_GF:1)*fiGq(F).c;}
+function fiValue(S){const F=S.firm;if(!F)return 0;if(F.ipo&&F.kurs>0)return F.kurs*F.own;return ((F.gmbh?F.cap:0)+Math.max(0,fiAvg(S)*12*3))*(F.ipo?F.share:1)+(F.ipo?0:F.kasse||0);}
 function fiNew(S,o){const F=Object.assign({since:S.day,emp:0,hires:[],gmbh:false,gf:false,cap:0,prof:[],crisis:0,boom:0,neg:0,inv:0,kind:'eigen',last:null,lvl:0,ipo:false,share:1},o||{});if(!(F.mkt>0))F.mkt=fiMktGen(S,F);return F;}
 // Marktgröße: Für wie viele Mitarbeiter reichen die Aufträge (Grundwert, Ausbaustufen erweitern die Reichweite). Zufällig je Firma, meist 20 bis 150,
 // selten mehrere Hundert. Wer mehr Leute hat, als Aufträge da sind, zahlt sie ohne Umsatz. Der Markt schwankt langsam, Krisen können ihn dauerhaft schrumpfen lassen.
@@ -2186,7 +2186,8 @@ function fiLocSet(S,uid){const F=S.firm,x=S.props.find(o=>o.uid===uid);if(!F)ret
 function fiLocEnd(S){const x=fiLocOf(S);if(!x)return 'Kein Standort.';delete x.bz;x.vac=1;return null;}
 // räumt Standorte auf, deren Firma es nicht mehr gibt oder die an der Börse ist (nie während eines Tauschs aufrufen)
 function fiLocClean(S){const keys=[S.firm,S._fiMain].concat(S.firms||[]).filter(F=>F&&!F.ipo&&F.nr).map(F=>'fi:'+F.nr);S.props.forEach(x=>{if(typeof x.bz==='string'&&x.bz.indexOf('fi:')===0&&!keys.includes(x.bz)){delete x.bz;x.vac=1;}});}
-function fiYear(S,y){[S.firm].concat(S.firms||[]).forEach(F=>{if(!F)return;if(!Array.isArray(F.hist))F.hist=[];F.hist.push({y,p:F.yp||0,emp:F.emp});if(F.hist.length>80)F.hist.shift();F.yp=0;});}
+function fiYear(S,y){const e0=F=>F.hist&&F.hist.length?F.hist[F.hist.length-1].emp:F.emp;if(S.firm)fiReport(S,y,e0(S.firm));(S.firms||[]).slice().forEach(F=>fiAt(S,F,()=>fiReport(S,y,e0(F))));
+  [S.firm].concat(S.firms||[]).forEach(F=>{if(!F)return;if(!Array.isArray(F.hist))F.hist=[];F.hist.push({y,p:F.yp||0,emp:F.emp});if(F.hist.length>80)F.hist.shift();F.yp=0;});}
 // V134: Holding. Ab drei Firmen: einmalige Gründung, laufende Verwaltung; dafür kosten Geschäftsführer weniger (gemeinsame Verwaltung) und es sind mehr Firmen möglich.
 const FI_HOLD_MIN=3,FI_HOLD_COST=50000,FI_HOLD_FEE=1500,FI_HOLD_GF=0.75,FI_HOLD_MORE=2;
 function fiMoreMax(S){return FI_MORE+(S.fiH?FI_HOLD_MORE:0);}
@@ -2201,7 +2202,7 @@ function fiMergeList(S){const A=S.firm;if(!A||!S._fiSw||A.ipo||!A.br)return [];r
 function fiMergeCalc(S,B){const A=S.firm,lvl=Math.max(A.lvl||0,B.lvl||0),emp=A.emp+B.emp,cap=(A.mkt*FI_REACH[A.lvl||0]+B.mkt*FI_REACH[B.lvl||0])*FI_MERGE_MKT;return {lvl,emp,cap,max:FI_STAGE[lvl].max,cost:FI_MERGE_COST*S.inf};}
 function fiMerge(S,nr){const A=S.firm,B=fiMergeList(S).find(x=>x.nr===nr);if(!A||!S._fiSw)return 'Zusammenlegen geht nur bei weiteren Firmen.';if(!B)return 'Dafür brauchst du eine zweite Firma derselben Branche (nicht an der Börse).';
   const c=fiMergeCalc(S,B);if(c.emp>c.max)return 'Zusammen wären es '+c.emp+' Mitarbeiter, erlaubt sind '+c.max+'. Baue erst eine der beiden Firmen aus.';if(c.cost>S.cash+1e-6)return 'Du brauchst '+Math.round(c.cost)+' € für Notar und Umstellung.';
-  S.cash-=c.cost;addL(S,'Firma: Verschmelzung',-c.cost);A.lvl=c.lvl;A.mkt=Math.max(5,c.cap/FI_REACH[c.lvl]);A.emp=c.emp;A.hires=A.hires.concat(B.hires);A.cap=(A.cap||0)+(B.cap||0);A.inv=(A.inv||0)+(B.inv||0);A.crisis=Math.max(A.crisis||0,B.crisis||0);A.neg=0;
+  S.cash-=c.cost;addL(S,'Firma: Verschmelzung',-c.cost);A.lvl=c.lvl;A.mkt=Math.max(5,c.cap/FI_REACH[c.lvl]);A.emp=c.emp;A.hires=A.hires.concat(B.hires);A.cap=(A.cap||0)+(B.cap||0);A.kasse=(A.kasse||0)+(B.kasse||0);A.inv=(A.inv||0)+(B.inv||0);A.crisis=Math.max(A.crisis||0,B.crisis||0);A.neg=0;
   const n=Math.max(A.prof.length,B.prof.length),pr=[];for(let i=0;i<n;i++){const a=A.prof[A.prof.length-n+i],b=B.prof[B.prof.length-n+i];pr.push((a||0)+(b||0));}A.prof=pr;A.yp=(A.yp||0)+(B.yp||0);A.since=Math.min(A.since,B.since);
   const i=S.firms.indexOf(B);if(i>=0)S.firms.splice(i,1);fiLocClean(S);logMsg(S,(B.name||'Die Firma')+' geht in '+(A.name||'deiner Firma')+' auf: zusammen '+c.emp+' Mitarbeiter, ein Geschäftsführer.');return null;}
 // V134: Übernahmeangebot als Entscheidung. Ohne Zufallszahlen zu verbrauchen (fest je Spiel, Monat und Firma), damit andere Abläufe gleich bleiben.
@@ -2215,6 +2216,47 @@ function fiBidCheck(S){if(S.dec)return;const m=Math.floor(S.day/30),base=((S.sta
     logMsg(S,'Neue Entscheidung: '+S.dec.title+'. Du hast zwei Monate Zeit.');return;}}
 function fiBidSell(S,nr,price){const main=S.firm&&S.firm.nr===nr,F=main?S.firm:(S.firms||[]).find(x=>x.nr===nr);if(!F||F.ipo)return null;S.cash+=price;addL(S,'Firmenverkauf',price);if(main)S.firm=null;else S.firms.splice(S.firms.indexOf(F),1);fiLocClean(S);return F;}
 function fiAuto(S,on){const F=S.firm;if(!F)return 'Du hast keine Firma.';if(F.ipo)return 'Nach dem Börsengang entscheidet der Vorstand.';if(on&&!F.gf)return 'Dafür braucht die Firma einen Geschäftsführer.';F.auto=!!on;return null;}
+// V135: Geschäftsführer ausbauen. Stufe F.gq (FI_GQ), Kündigen F.cut (FI_CUT), Grenze fürs Einstellen F.hmax (0 = keine),
+// Firmenkonto F.kasse mit Rücklage-Ziel F.rl (Monate laufende Kosten, FI_RL) und Ausschüttung F.aus (% vom Gewinn über der Rücklage), Jahresbericht F.rep.
+const FI_GQ=[{n:'Sparsam',c:0.7,r:0.96,h:0.5,d:'Kostet 30 % weniger, holt aber 4 % weniger Umsatz herein und stellt nur halb so schnell ein.'},{n:'Erfahren',c:1,r:1,h:1,d:'Der übliche Geschäftsführer.'},{n:'Spitzenkraft',c:1.6,r:1.06,h:1.5,d:'Kostet 60 % mehr, holt dafür 6 % mehr Umsatz herein und stellt schneller ein.'}];
+const FI_CUT=[{n:'Darf nicht kündigen',p:0},{n:'Vorsichtig (1 % im Monat)',p:0.01},{n:'Normal (3 % im Monat)',p:0.03},{n:'Schnell (8 % im Monat)',p:0.08}],FI_RL=[0,1,3,6],FI_AUS=[100,75,50,25,0],FI_GQSW=1;
+function fiGq(F){return FI_GQ[F&&F.gf&&!F.ipo&&F.gq>=0&&F.gq<=2?F.gq:1];}
+function fiCutI(F){return F&&F.cut>=0&&F.cut<=3?F.cut:2;}
+function fiGfNorm(F){F.kasse=isFinite(F.kasse)&&F.kasse>0?F.kasse:0;F.gq=[0,1,2].includes(F.gq)?F.gq:1;F.cut=[0,1,2,3].includes(F.cut)?F.cut:2;F.rl=FI_RL.includes(F.rl)?F.rl:0;F.aus=FI_AUS.includes(F.aus)?F.aus:100;F.hmax=isFinite(F.hmax)&&F.hmax>0?Math.round(F.hmax):0;
+  if(F.rep&&!(typeof F.rep==='object'&&isFinite(F.rep.y)&&typeof F.rep.t==='string'))F.rep=null;if(F.rep)F.rep.t=F.rep.t.replace(/[<>&"']/g,'').slice(0,400);}
+// Ziel der Rücklage in Euro (Monate laufende Kosten: Personal und Geschäftsführer)
+function fiRlZiel(S,F){const L=F.last;return FI_RL[FI_RL.includes(F.rl)?F.rl:0]*(L?L.cost+(L.gf||0):F.emp*fiCost(S)+(F.gf?fiGfCost(S):0));}
+// Zahlung der Firma: zuerst aus dem Firmenkonto, den Rest aus deinem Geld
+function fiPay(S,F,kat,b,money){const k=Math.min(F.kasse||0,b);if(k>0)F.kasse-=k;if(b-k>0)money(kat,-(b-k));}
+// Monatsgewinn verteilen: Verlust zuerst aus dem Firmenkonto, Gewinn bis zum Rücklage-Ziel ins Firmenkonto, darüber Ausschüttung nach F.aus
+function fiKasseMonth(S,F,p,lauf,money){let kin=0,kout=0;if(F.ipo)return {kin,kout};
+  if(p<0&&F.kasse>0){kout=Math.min(F.kasse,-p);F.kasse-=kout;money('Firma: aus dem Firmenkonto',kout);}
+  else if(p>0&&F.gf){const ziel=FI_RL[FI_RL.includes(F.rl)?F.rl:0]*lauf,r=Math.min(p,Math.max(0,ziel-(F.kasse||0))),rest=p-r,aus=FI_AUS.includes(F.aus)?F.aus:100;kin=r+rest*(1-aus/100);
+    if(kin>0.005){F.kasse=(F.kasse||0)+kin;money('Firma: ins Firmenkonto',-kin);}else kin=0;}
+  return {kin,kout};}
+function fiGfSet(S,o){const F=S.firm;if(!F)return 'Du hast keine Firma.';if(F.ipo)return 'Nach dem Börsengang entscheidet der Vorstand.';if(!F.gf)return 'Dafür braucht die Firma einen Geschäftsführer.';o=o||{};
+  if(o.gq!=null&&![0,1,2].includes(o.gq))return 'Diese Stufe gibt es nicht.';if(o.cut!=null&&![0,1,2,3].includes(o.cut))return 'Ungültige Einstellung.';if(o.rl!=null&&!FI_RL.includes(o.rl))return 'Ungültige Rücklage.';if(o.aus!=null&&!FI_AUS.includes(o.aus))return 'Ungültige Ausschüttung.';
+  if(o.hmax!=null&&!(o.hmax>=0&&o.hmax<=1e6))return 'Ungültige Grenze.';
+  if(o.gq!=null&&o.gq!==(F.gq==null?1:F.gq)){const fee=fiGqFee(S,o.gq);if(fee>S.cash+1e-6)return 'Für den Wechsel brauchst du '+Math.round(fee)+' € (ein Monatsgehalt des neuen Geschäftsführers für die Vermittlung).';S.cash-=fee;addL(S,'Firma: Wechsel Geschäftsführer',-fee);F.gq=o.gq;logMsg(S,(F.name||'Deine Firma')+': neuer Geschäftsführer ('+FI_GQ[o.gq].n+').');}
+  if(o.cut!=null)F.cut=o.cut;if(o.rl!=null)F.rl=o.rl;if(o.aus!=null)F.aus=o.aus;if(o.hmax!=null)F.hmax=Math.round(o.hmax);return null;}
+// Wechsel der Stufe: ein Monatsgehalt des neuen Geschäftsführers für die Vermittlung
+function fiGqFee(S,gq){const F=S.firm,o=F.gq;F.gq=gq;const c=fiGfCost(S);F.gq=o;return c*FI_GQSW;}
+// Firmenkonto: Geld entnehmen (b>0) oder einlegen (b<0)
+function fiKasseMove(S,b){const F=S.firm;if(!F)return 'Du hast keine Firma.';if(F.ipo)return 'Nach dem Börsengang entscheidet der Vorstand.';if(!(isFinite(b)&&b!==0))return 'Ungültiger Betrag.';
+  if(b>0){if(b>(F.kasse||0)+1e-6)return 'So viel liegt nicht auf dem Firmenkonto.';F.kasse=Math.max(0,(F.kasse||0)-b);S.cash+=b;addL(S,'Firma: Entnahme Firmenkonto',b);return null;}
+  if(-b>S.cash+1e-6)return 'So viel verfügbares Geld hast du nicht.';S.cash+=b;addL(S,'Firma: Einlage Firmenkonto',b);F.kasse=(F.kasse||0)-b;return null;}
+// Jahresbericht des Geschäftsführers (am Jahresende, läuft je Firma über fiAt)
+function fiReport(S,y,emp0){const F=S.firm;if(!F||!F.gf||F.ipo)return null;const cap=fiCapEst(S),nm=F.name||'Meine Firma',q=fiGq(F);let tip;
+  if(F.emp>cap*1.1&&fiCutI(F)===0)tip='Wir haben mehr Leute als Aufträge. Erlaube mir, Stellen abzubauen.';
+  else if(F.emp<cap*0.8&&!F.auto)tip='Die Aufträge reichen für deutlich mehr Leute. Lass mich selbst einstellen.';
+  else if(F.auto&&F.hmax>0&&F.emp>=F.hmax&&cap*0.95>F.hmax)tip='Die Grenze von '+F.hmax+' Mitarbeitern bremst uns, die Aufträge reichen für mehr.';
+  else if(F.gmbh&&(F.lvl||0)<2&&F.emp>=fiMax(S)*0.9)tip='Wir stoßen an unsere Größe. Ein Ausbau zum '+FI_STAGE[(F.lvl||0)+1].n+' lohnt sich.';
+  else if((F.yp||0)<0)tip='Das Jahr brachte Verlust. Personal und Kosten sollten wir prüfen.';
+  else if(!F.rl)tip='Eine Rücklage auf dem Firmenkonto würde uns krisenfester machen.';
+  else if((F.kasse||0)<fiRlZiel(S,F)*0.5)tip='Die Rücklage ist noch im Aufbau.';
+  else tip='Alles im Plan.';
+  const t=y+': Gewinn '+deNum(Math.round(F.yp||0)+' €')+', '+F.emp+' Mitarbeiter (Vorjahr '+emp0+'), Aufträge für ca. '+cap+'. Firmenkonto '+deNum(Math.round(F.kasse||0)+' €')+'. Empfehlung: '+tip;
+  F.rep={y,t};logMsg(S,'Jahresbericht '+nm+' für '+t);return F.rep;}
 function fiSum(S,fn){return (S.firms||[]).slice().reduce((a,F)=>a+(fiAt(S,F,fn)||0),0);}
 function fiAllN(S){return (S.firm?1:0)+(S.firms||[]).length;}
 function fiFound2Ok(S){if(S.retired)return 'Du bist in Rente.';if(!S.firm)return 'Gründe zuerst deine erste Firma (als Selbstständiger).';if((S.firms||[]).length>=fiMoreMax(S))return 'Mehr als '+(fiMoreMax(S)+1)+' Firmen gehen nicht'+(S.fiH?'.':' (mit einer Holding zwei mehr).');if(S.exp<SELF_EXP)return 'Dafür brauchst du '+SELF_EXP/12+' Jahre Berufserfahrung.';return null;}
@@ -2225,28 +2267,30 @@ function fiFound2(S,br,n){const e=fiFound2Ok(S);if(e)return e;if(!FI_BR.some(x=>
   S.firms=S.firms||[];S.fiNr=(S.fiNr||0)+1;const used=[S.firm].concat(S.firms).filter(Boolean).map(F=>F.name||''),nm=['',' II',' III',' IV',' V',' VI'].map(x=>c.b.n+x).find(x=>!used.includes(x))||c.b.n;
   const F=fiNew(S,{nr:S.fiNr,br:c.b.id,lf:c.b.lf,name:nm,gmbh:true,gf:true,cap:FI_CAP*S.inf,emp:n,hires:Array(n).fill(S.day)});
   S.firms.push(F);logMsg(S,'Weitere Firma gegründet: '+F.name+' (GmbH mit '+n+' Mitarbeitern). Ein Geschäftsführer leitet sie.');return null;}
-function fiNorm(S,f,day){const G=f&&isFinite(f.emp)?Object.assign(fiNew({day:day}),f,{hires:(Array.isArray(f.hires)?f.hires.filter(isFinite):[]).concat(Array(Math.max(0,(f.emp|0)-(Array.isArray(f.hires)?f.hires.filter(isFinite).length:0))).fill(0)).slice(0,f.emp|0),prof:Array.isArray(f.prof)?f.prof.filter(isFinite):[]}):null;if(!G)return null;G.hist=Array.isArray(G.hist)?G.hist.filter(h=>h&&isFinite(h.y)&&isFinite(h.p)&&isFinite(h.emp)).slice(-80):[];if(!isFinite(G.yp))G.yp=0;if(G.name!=null)G.name=String(G.name).replace(/[<>&"']/g,'').slice(0,40)||undefined;return fiAt(S,G,()=>{if(!(f.mkt>0))G.mkt=fiMktGen(S,G);if(G.ipo){const F=G;if(!(F.tot>0))F.tot=akTot(S);if(!(F.own>0))F.own=Math.round((F.share>0?F.share:0.5)*F.tot);F.share=F.own/F.tot;if(!(F.kurs>0)){F.kurs=Math.max(0.01,fiFairK(S));F.kurs0=F.kurs;}if(!(F.kurs0>0))F.kurs0=F.kurs;if(!(F.k1>0))F.k1=F.kurs;if(!isFinite(F.ipoDay))F.ipoDay=(day||0)-AK_LOCK;if(!isFinite(F.mref))F.mref=null;}return S.firm;});}
+function fiNorm(S,f,day){const G=f&&isFinite(f.emp)?Object.assign(fiNew({day:day}),f,{hires:(Array.isArray(f.hires)?f.hires.filter(isFinite):[]).concat(Array(Math.max(0,(f.emp|0)-(Array.isArray(f.hires)?f.hires.filter(isFinite).length:0))).fill(0)).slice(0,f.emp|0),prof:Array.isArray(f.prof)?f.prof.filter(isFinite):[]}):null;if(!G)return null;G.hist=Array.isArray(G.hist)?G.hist.filter(h=>h&&isFinite(h.y)&&isFinite(h.p)&&isFinite(h.emp)).slice(-80):[];if(!isFinite(G.yp))G.yp=0;fiGfNorm(G);if(G.name!=null)G.name=String(G.name).replace(/[<>&"']/g,'').slice(0,40)||undefined;return fiAt(S,G,()=>{if(!(f.mkt>0))G.mkt=fiMktGen(S,G);if(G.ipo){const F=G;if(!(F.tot>0))F.tot=akTot(S);if(!(F.own>0))F.own=Math.round((F.share>0?F.share:0.5)*F.tot);F.share=F.own/F.tot;if(!(F.kurs>0)){F.kurs=Math.max(0.01,fiFairK(S));F.kurs0=F.kurs;}if(!(F.kurs0>0))F.kurs0=F.kurs;if(!(F.k1>0))F.k1=F.kurs;if(!isFinite(F.ipoDay))F.ipoDay=(day||0)-AK_LOCK;if(!isFinite(F.mref))F.mref=null;}return S.firm;});}
 function fiMonth(S,money,rnd){
   const F=S.firm;if(!F)return;
   if(!F.gf&&(!S.self||S.retired)){F.gf=true;logMsg(S,'Niemand leitet die Firma: Ein Geschäftsführer übernimmt.');}
   if(F.crisis>0)F.crisis--;else if(F.boom>0)F.boom--;else{const r=rnd();if(r<0.008){F.crisis=6;if(rnd()<0.4){const k=0.15+0.2*rnd();F.mkt=Math.max(5,F.mkt*(1-k));logMsg(S,'Krise in deiner Branche: Ein halbes Jahr lang deutlich weniger Aufträge, und der Markt schrumpft dauerhaft um '+Math.round(k*100)+' %. Aufträge reichen jetzt für etwa '+fiCapN(S)+' Mitarbeiter.');}else logMsg(S,'Krise in deiner Branche: Ein halbes Jahr lang deutlich weniger Aufträge für deine Firma.');}else if(r>0.992){F.boom=6;logMsg(S,'Boom: Deine Firma bekommt ein halbes Jahr lang viele Aufträge.');}}
   F.mkt=Math.max(5,F.mkt*(1+(rnd()-0.48)*0.04));if(!(F.mest>0)||rnd()<1/12)F.mest=0.8+0.4*rnd();
-  const c=fiCost(S),mg=fiMargin(S),k=(F.crisis>0?0.65:1)*(F.boom>0?1.25:1)*(F.inv>0?0.85:1)*fiFill(S);
+  const c=fiCost(S),mg=fiMargin(S),k=(F.crisis>0?0.65:1)*(F.boom>0?1.25:1)*(F.inv>0?0.85:1)*fiFill(S)*(F.ipo?1:fiGq(F).r);
   let rev=0;for(const h of F.hires)rev+=c*mg*((S.day-h)<90?0.5:1);rev*=k*(1+(selfFlux(S,rnd)-1)*0.5);
   const cost=F.emp*c,gf=F.gf?fiGfCost(S,rev):0;
   if(F.ipo){const p=rev-cost-gf,d=Math.max(0,p)*F.share;if(d)money('Firma: Dividende',d);F.last={rev,cost,gf,p,d};F.yp=(F.yp||0)+p;F.prof.push(p);if(F.prof.length>12)F.prof.shift();
     const cn=fiCapN(S);if(F.crisis<=0&&F.emp<Math.min(fiMax(S),cn*0.95)){const g=Math.min(fiMax(S)-F.emp,Math.ceil(F.emp*0.01));F.emp+=g;for(let i=0;i<g;i++)F.hires.push(S.day);}
     else if(F.emp>cn*1.05&&F.emp>1){const g=Math.min(F.emp-1,Math.ceil(F.emp*0.02));F.emp-=g;F.hires.splice(F.hires.length-g,g);}akKurs(S,rnd);return;}
   // Ein Geschäftsführer passt das Personal an: bei zu wenig Aufträgen baut er pro Monat bis zu 3 % ab (mit Abfindung)
-  if(F.gf&&F.emp>fiCapN(S)*1.05&&F.emp>1){const g=Math.min(F.emp-1,Math.ceil(F.emp*0.03));money('Firma: Abfindung',-c*g);F.emp-=g;F.hires.splice(F.hires.length-g,g);if(!F.cutLog||S.day-F.cutLog>360){F.cutLog=S.day;logMsg(S,'Zu wenig Aufträge: Dein Geschäftsführer baut Stellen ab, bis das Personal wieder zur Auftragslage passt.');}}
+  // V135: wie schnell (oder ob) er kündigen darf, steht in F.cut (FI_CUT)
+  const cp=FI_CUT[fiCutI(F)].p;if(F.gf&&cp>0&&F.emp>fiCapN(S)*1.05&&F.emp>1){const g=Math.min(F.emp-1,Math.ceil(F.emp*cp),Math.ceil(F.emp-fiCapN(S)));if(g>0){fiPay(S,F,'Firma: Abfindung',c*g,money);F.emp-=g;F.hires.splice(F.hires.length-g,g);if(!F.cutLog||S.day-F.cutLog>360){F.cutLog=S.day;logMsg(S,'Zu wenig Aufträge: Der Geschäftsführer'+(F.name?' von '+F.name:'')+' baut Stellen ab, bis das Personal wieder zur Auftragslage passt.');}}}
   // V116: derselbe Betrag wie privat gebucht (sonst Abweichung, wenn dazwischen eine Krise beginnt)
   const own=S._ownPay!=null?S._ownPay:fiOwnPay(S);
   if(rev)money('Firma: Umsatz',rev);if(cost)money('Firma: Personalkosten',-cost);if(gf)money('Firma: Geschäftsführer',-gf);if(own)money('Firma: dein Geschäftsführergehalt',-own);
   const lx=fiLocOf(S),loc=lx?fiLocBonus(S,lx,rev):0;if(loc)money('Firma: eigener Standort',loc);
-  const p=rev-cost-gf-own+loc;F.last={rev,cost,gf,own,p,loc};F.yp=(F.yp||0)+p;F.prof.push(p);if(F.prof.length>12)F.prof.shift();
+  const p=rev-cost-gf-own+loc;const kf=fiKasseMonth(S,F,p,cost+gf,money);F.last={rev,cost,gf,own,p,loc,kin:kf.kin,kout:kf.kout};F.yp=(F.yp||0)+p;F.prof.push(p);if(F.prof.length>12)F.prof.shift();
   // V131: Der Geschäftsführer stellt auf Wunsch selbst ein, bis das Personal zur Auftragslage passt (95 % der Aufträge, nie in der Krise, nur wenn das Geld da ist)
-  if(F.gf&&F.auto&&F.crisis<=0&&F.neg<=0){const n=Math.min(Math.min(fiMax(S),Math.floor(fiCapN(S)*0.95))-F.emp,fiGrowCap(S)),hc=FI_HIRE*S.inf;const k=Math.min(n,Math.floor(Math.max(0,S.cash)/hc));
-    if(k>0){money('Firma: Einstellung',-hc*k);F.emp+=k;for(let i=0;i<k;i++)F.hires.push(S.day);}}
+  // V135: Grenze F.hmax, Tempo nach Stufe, bezahlt zuerst aus dem Firmenkonto
+  if(F.gf&&F.auto&&F.crisis<=0&&F.neg<=0){const q=fiGq(F),gc=fiGrowCap(S),n=Math.min(Math.min(fiMax(S),Math.floor(fiCapN(S)*0.95),F.hmax>0?F.hmax:Infinity)-F.emp,q.h<1?Math.floor(gc*q.h):Math.ceil(gc*q.h)),hc=FI_HIRE*S.inf;const k=Math.min(n,Math.floor((Math.max(0,S.cash)+(F.kasse||0))/hc));
+    if(k>0){fiPay(S,F,'Firma: Einstellung',hc*k,money);F.emp+=k;for(let i=0;i<k;i++)F.hires.push(S.day);}}
   if(fiLead(S))S.rest=Math.max(0,S.rest-Math.min(3,0.2*F.emp));
   if(F.gmbh&&p<0&&S.cash<0){F.neg++;if(F.neg>=3){logMsg(S,'Insolvenz: Deine GmbH ist zahlungsunfähig und wird aufgelöst. Das Stammkapital ist verloren, du haftest aber nicht privat.'+(S.self&&!S._fiSw?' Du arbeitest allein weiter.':''));S.firm=null;}}else F.neg=0;
 }
@@ -4030,7 +4074,7 @@ function pc(x,d){d=d==null?2:d;return x.toLocaleString('de-DE',{minimumFractionD
 
 const KEY='vermoegensfabrik-v2';
 // Versionsnummer, bei jeder Veröffentlichung hochzählen (bauen-web.sh liest sie hier)
-const VF_VERSION='134';
+const VF_VERSION='135';
 const $=id=>document.getElementById(id);
 const TAB_ICONS={
   uebers:'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
@@ -4854,6 +4898,7 @@ function hireRow(){
   const c=fiCost(S),pp=c*0.3;
   return '<div class="row"><div><span class="name">Mitarbeiter einstellen</span></div><div class="val pos">ca. +'+eur(pp)+'</div><div class="meta">Gewinn je Mitarbeiter im Monat (Umsatz etwa 30 % über seinen Kosten von '+eur(c)+'). Die ersten 3 Monate bringt er erst die Hälfte. Einstellung kostet '+eur(FI_HIRE*S.inf)+'. Du selbst kommst weniger zum Arbeiten: dein eigener Verdienst sinkt um 7 % je Mitarbeiter (höchstens 70 %). Ab 5 Mitarbeitern brauchst du eine GmbH.</div><div class="acts"><button class="btn pri" data-act="fihire">Einstellen</button></div></div>';
 }
+function fiGfInfo(F){const c=FI_CUT[fiCutI(F)];return (fiCutI(F)?'Fehlen Aufträge, baut er Stellen ab ('+c.n.replace(/ \(.*/,'').toLowerCase()+').':'<b>Er darf nicht kündigen</b>, auch wenn Aufträge fehlen.')+(F.auto?' <b>Er stellt selbst ein</b>, bis das Personal zur Auftragslage passt'+(F.hmax>0?', höchstens bis '+F.hmax+' Mitarbeiter':'')+' (nicht in einer Krise und nur, wenn das Geld reicht).':' Selbst einstellen ist aus.')+' Rücklage: '+(F.rl?F.rl+' '+(F.rl===1?'Monat':'Monate'):'keine')+', Ausschüttung '+(F.aus==null?100:F.aus)+'&nbsp;%.';}
 function firmSec(){
   const F=S.firm,L=F.last,y1=v=>(Math.floor(v*10)/10).toString().replace('.',','),m=(S.day-F.since)/30,lage=F.crisis>0?'<span class="neg">Krise, noch '+F.crisis+' Monate</span>':F.boom>0?'<span class="pos">Boom, noch '+F.boom+' Monate</span>':'normal',avg=fiAvg(S);
   let h='<section><h2>'+(F.name?F.name:'Meine Firma')+'</h2><div class="pad"><div class="kv"><span>Größe</span><span>'+fiStageName(F)+'</span><span>Besteht seit</span><span>'+(m<12?Math.floor(m)+' Monaten':y1(m/12)+' Jahren')+'</span><span>Mitarbeiter</span><span>'+F.emp+' von höchstens '+fiMax(S)+'</span><span>Lage</span><span>'+lage+'</span>'+
@@ -4866,7 +4911,9 @@ function firmSec(){
   if(!F.gmbh)h+='<div class="row"><div><span class="name">GmbH gründen</span></div><div class="val">'+eur((FI_GMBH+FI_CAP)*S.inf)+'</div><div class="meta">Notar und Handelsregister '+eur(FI_GMBH*S.inf)+', dazu '+eur(FI_CAP*S.inf)+' Stammkapital, das in der Firma bleibt (zählt zum Firmenwert). Erlaubt bis '+FI_MAX+' Mitarbeiter, du haftest nicht mehr privat.</div><div class="acts"><button class="btn pri" data-act="figmbh">Gründen</button></div></div>';
   if(F.inv>0)h+='<div class="row"><div><span class="name">Modernisieren</span></div><div class="val">'+eur(F.inv*S.inf)+'</div><div class="meta">Maschinen, Technik und Räume sind veraltet: Bis zur Modernisierung macht die Firma 15 % weniger Umsatz.</div><div class="acts"><button class="btn pri" data-act="fimod">Modernisieren</button></div></div>';
   const ge=fiGfOk(S);
-  if(!F.ipo)h+='<div class="row"><div><span class="name">Geschäftsführer</span></div><div class="val">'+(F.gf?'eingesetzt':'du selbst')+'</div><div class="meta">'+(F.gf?'Er leitet die Firma für ca. '+eur(fiGfCost(S))+' im Monat (Grundgehalt plus 8&nbsp;% vom Umsatz, bei großem Umsatz weniger). Fehlen Aufträge, baut er nach und nach Stellen ab.'+(F.auto?' <b>Er stellt selbst ein</b>, bis das Personal zur Auftragslage passt (nicht in einer Krise und nur, wenn dein Geld dafür reicht).':' Auf Wunsch stellt er auch selbst ein, bis das Personal zur Auftragslage passt.')+' Du kannst selbst voll arbeiten oder eine Stelle annehmen.':'Du führst selbst und bekommst dafür das Geschäftsführergehalt von ca. '+eur(fiGfCost(S))+' im Monat. Ein fremder Geschäftsführer kostet genauso viel. Dafür bist du frei: voller eigener Verdienst als Selbstständiger, oder zurück in eine Anstellung.'+(ge?'<br>'+ge:''))+'</div><div class="acts">'+(F.gf?'<button class="btn'+(F.auto?' pri':'')+'" data-act="fiauto" data-id="'+(F.auto?0:1)+'" aria-pressed="'+!!F.auto+'">Stellt selbst ein: '+(F.auto?'an':'aus')+'</button>'+(S._fiSw?'':'<button class="btn" data-act="figfoff"'+(S.self?'':' disabled')+'>Selbst leiten</button>'):'<button class="btn pri" data-act="figf"'+(ge?' disabled':'')+'>Einsetzen</button>')+'</div></div>';
+  if(!F.ipo)h+='<div class="row"><div><span class="name">Geschäftsführer</span></div><div class="val">'+(F.gf?'eingesetzt':'du selbst')+'</div><div class="meta">'+(F.gf?'<b>'+fiGq(F).n+'</b>: Er leitet die Firma für ca. '+eur(fiGfCost(S))+' im Monat. '+fiGfInfo(F)+' Du kannst selbst voll arbeiten oder eine Stelle annehmen.':'Du führst selbst und bekommst dafür das Geschäftsführergehalt von ca. '+eur(fiGfCost(S))+' im Monat. Ein fremder Geschäftsführer kostet genauso viel. Dafür bist du frei: voller eigener Verdienst als Selbstständiger, oder zurück in eine Anstellung.'+(ge?'<br>'+ge:''))+'</div><div class="acts">'+(F.gf?'<button class="btn'+(F.auto?' pri':'')+'" data-act="fiauto" data-id="'+(F.auto?0:1)+'" aria-pressed="'+!!F.auto+'">Stellt selbst ein: '+(F.auto?'an':'aus')+'</button><button class="btn" data-act="figfset">Einstellungen</button>'+(S._fiSw?'':'<button class="btn" data-act="figfoff"'+(S.self?'':' disabled')+'>Selbst leiten</button>'):'<button class="btn pri" data-act="figf"'+(ge?' disabled':'')+'>Einsetzen</button>')+'</div></div>';
+  if(!F.ipo&&(F.gf||F.kasse>0)){const z=fiRlZiel(S,F);h+='<div class="row"><div><span class="name">Firmenkonto</span></div><div class="val">'+eur(F.kasse||0)+'</div><div class="meta">'+(F.gf?(F.rl?'Rücklage-Ziel: '+F.rl+' '+(F.rl===1?'Monat':'Monate')+' laufende Kosten, ca. '+eur(z)+'. Bis dahin bleibt der Gewinn in der Firma. ':'Keine Rücklage eingestellt. ')+(F.aus<100?'Vom Gewinn darüber schüttet er '+F.aus+'&nbsp;% an dich aus, der Rest bleibt auf dem Firmenkonto. ':'Gewinn darüber geht ganz an dich. '):'')+'Aus dem Firmenkonto zahlt die Firma zuerst Verluste, Einstellungen und Abfindungen, erst danach greift sie auf dein Geld zu. Es zählt zum Firmenwert.'+(F.last&&(F.last.kin||F.last.kout)?'<br>Letzter Monat: '+(F.last.kin?eur(F.last.kin)+' eingezahlt':eur(F.last.kout)+' für Verlust entnommen')+'.':'')+'</div><div class="acts"><button class="btn" data-act="fikout"'+(F.kasse>0?'':' disabled')+'>Entnehmen</button><button class="btn" data-act="fikin">Einlegen</button></div></div>';}
+  if(!F.ipo&&F.gf&&F.rep)h+='<div class="row"><div><span class="name">Jahresbericht</span></div><div class="meta">'+F.rep.t+'</div></div>';
   if(F.ipo)h+='<div class="row"><div><span class="name">Deine Aktien</span></div><div class="val pos">'+eur(fiValue(S))+'</div><div class="meta">Deine '+F.own.toLocaleString('de-DE')+' Aktien liegen im Depot auf der Seite Wertpapiere. Dort siehst du den Kurs und kannst Teile oder alle verkaufen'+(akLock(S)>0?' (Sperrfrist noch '+akLock(S)+' Tage)':'')+'.</div><div class="acts"><button class="btn" data-act="gowp">Zum Depot</button></div></div>';
   else h+='<div class="row"><div><span class="name">Firma verkaufen</span></div><div class="val pos">'+eur(fiSellPrice(S))+'</div><div class="meta">Firmenwert abzüglich 10 % für Berater und Notar, oder Verkauf an Investoren. Kredite bleiben bei dir.</div><div class="acts"><button class="btn" data-act="fisell">Verkaufen</button></div></div>';
   if(!F.ipo){const lx=fiLocOf(S),can=S.props.some(x=>fiLocOk(S,x));
@@ -5361,7 +5408,7 @@ function vPlan(){
 /* ---------- Aktionen ---------- */
 function commit(){if(S&&S._fiSw){fiPend=1;return;}dirty=true;saveLocal();updateHeader();renderView();}
 // V127: weitere Firmen. Knöpfe tragen data-fi (Nummer in S.firms); Aktion und Dialog laufen dann mit dieser Firma (fiAt).
-let fiK=-1,fiPend=0;const FIA=new Set(['fihire','fifire','fiup','fiipo','figmbh','fimod','figf','figfoff','akbuy','aksell','fisell','firename','fiauto','filoc','fimerge']);
+let fiK=-1,fiPend=0;const FIA=new Set(['fihire','fifire','fiup','fiipo','figmbh','fimod','figf','figfoff','akbuy','aksell','fisell','firename','fiauto','figfset','fikout','fikin','filoc','fimerge']);
 function fiUi(fn,k){const F=k>=0&&S.firms?S.firms[k]:null;if(!F)return fn();fiK=k;fiPend=0;const r=fiAt(S,F,fn);if(fiPend){fiPend=0;commit();}return r;}
 function act(a,id,fi){
   if(FIA.has(a)&&fi!=null&&fi!==''&&!(S&&S._fiSw))return fiUi(()=>act(a,id),+fi);
@@ -5433,6 +5480,17 @@ function act(a,id,fi){
   if(a==='warngo'){const w=warnList()[+id];if(!w)return renderView();if(w[2]==='re'){rsel.btype='all';rsel.breg='all';rsel.bst=w[4]||'all';}
     if(w[2]==='job'){const k='job/'+secTitle({childNodes:[{textContent:w[4]}]});S.ui.sub.job=k;delete S.ui.c[k];}return goTab(w[2]);}
   if(a==='fibuyopen')return openFiBuy();
+  if(a==='figfset'){const F=S.firm,sel=(id,L,cur)=>'<select id="'+id+'" class="inp">'+L.map(x=>'<option value="'+x[0]+'"'+(x[0]===cur?' selected':'')+'>'+x[1]+'</option>').join('')+'</select>',gq=F.gq==null?1:F.gq;
+    return dlg('Geschäftsführer','<label class="dl" for="gq">Geschäftsführer</label>'+sel('gq',FI_GQ.map((q,i)=>[i,q.n+(i===gq?' (jetzt)':'')]),gq)+'<p class="note" id="gqi"></p>'+
+     '<label class="dl" for="gcut">Kündigen bei zu wenig Aufträgen</label>'+sel('gcut',FI_CUT.map((c,i)=>[i,c.n]),fiCutI(F))+
+     '<label class="dl" for="ghm">Selbst einstellen höchstens bis (Mitarbeiter, 0 = nur nach Auftragslage)</label><input id="ghm" class="inp" type="text" inputmode="numeric" value="'+(F.hmax||0)+'">'+
+     '<label class="dl" for="grl">Rücklage auf dem Firmenkonto</label>'+sel('grl',FI_RL.map(m=>[m,m?m+' '+(m===1?'Monat':'Monate')+' laufende Kosten':'keine Rücklage']),F.rl||0)+
+     '<label class="dl" for="gaus">Ausschüttung an dich (vom Gewinn über der Rücklage)</label>'+sel('gaus',FI_AUS.map(v=>[v,v+' %'+(v===100?' (alles)':v===0?' (alles bleibt in der Firma)':'')]),F.aus==null?100:F.aus)+
+     '<p class="derr" id="derr"></p>',[{t:'Abbrechen'},{t:'Übernehmen',pri:1,f:()=>{const hm=parseAmt($('ghm').value||'0');if(!(hm>=0)){derr('Gib bei der Grenze eine Zahl ein.');return false;}
+       const e=fiGfSet(S,{gq:+$('gq').value,cut:+$('gcut').value,rl:+$('grl').value,aus:+$('gaus').value,hmax:Math.round(hm)});if(e){derr(e);return false;}toast('Einstellungen übernommen.');commit();}}],
+     ()=>{const u=()=>{const i=+$('gq').value,q=FI_GQ[i];$('gqi').textContent=q.d+(i!==gq?' Wechsel kostet einmalig ca. '+Math.round(fiGqFee(S,i)).toLocaleString('de-DE')+' € für die Vermittlung.':'');};$('gq').addEventListener('change',u);u();});}
+  if(a==='fikout'){const F=S.firm;return askAmount({title:'Vom Firmenkonto entnehmen',note:'Auf dem Firmenkonto liegen '+eur(F.kasse||0)+'.',ok:'Entnehmen',presets:presetsOf(F.kasse||0,[1000,10000,100000]),onOk:v=>{const e=fiKasseMove(S,v);if(e)return e;toast('Geld entnommen.');commit();}});}
+  if(a==='fikin'){return askAmount({title:'Ins Firmenkonto einlegen',note:'Geld als Polster in die Firma legen. Sie zahlt damit zuerst Verluste, Einstellungen und Abfindungen.',ok:'Einlegen',presets:presetsOf(Math.max(0,S.cash),[1000,10000,100000]),onOk:v=>{const e=fiKasseMove(S,-v);if(e)return e;toast('Geld eingelegt.');commit();}});}
   if(a==='fiauto'){const e=fiAuto(S,id==='1');toast(e||(id==='1'?'Der Geschäftsführer stellt jetzt selbst ein.':'Du stellst wieder selbst ein.'));return commit();}
   if(a==='firename'){const old=S.firm.name||'Meine Firma';return dlg('Firma umbenennen','<label class="dl" for="fnm">Neuer Name</label><input id="fnm" class="inp" type="text" maxlength="28" autocomplete="off" value="'+old+'"><p class="note">Nur Buchstaben, Leerzeichen, Punkt und Bindestrich, höchstens 28 Zeichen.</p><p class="derr" id="derr"></p>',
     [{t:'Abbrechen'},{t:'Umbenennen',pri:1,f:()=>{const v=$('fnm').value,nk=secTitle({childNodes:[{textContent:v}]});
