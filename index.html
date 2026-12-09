@@ -309,7 +309,7 @@ button.chip:hover{background:var(--accent-soft);color:var(--accent)}
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#f3f5f9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b1020" media="(prefers-color-scheme: dark)">
-<script>window.__web="138";</script>
+<script>window.__web="139";</script>
 </head>
 <body>
 <div class="wrap">
@@ -846,7 +846,7 @@ function regT(lage,type,d){const t=REG[lage].t;if(t[type])return t[type];if((d|0
   for(const [src,pf,yf] of (REG_FB[type]||[])){const e=regT(lage,src,(d|0)+1);if(e)return [e[0]*pf,e[1]*yf];}return null;}
 function propValue(x,S){
   const e=regT(x.lage,x.type);
-  return (PT[x.type].fix?e[0]:x.m2*e[0])*S.rei[x.lage]*x.q*(x.fo?1-0.6*x.fo.kahl/Math.max(0.01,waldHa(x)):1)+(x.bau?x.bau.paid*0.95:0)+(x.wind?windVal(S,x):0)+(x.solar?solVal(S,x):0);
+  return (PT[x.type].fix?e[0]:x.m2*e[0])*S.rei[x.lage]*x.q*(x.fo?1-0.6*x.fo.kahl/Math.max(0.01,waldHa(x)):1)+(x.bau?x.bau.paid*0.95:0)+(x.wind?windVal(S,x):0)+(x.solar?solVal(S,x):0)+(x.dach?dachVal(S,x):0);
 }
 const COMM={halle:1,markt:1,laden:1,buero:1,stell:1,garage:1,ekz:1};
 const MLK={frei:'Freie Miete',index:'Indexmiete',staffel:'Staffelmiete'};
@@ -1332,6 +1332,8 @@ function windMonth(S,x,rnd,money){const w=x.wind;if(!w)return;
   // V138: Repowering-Antrag läuft während des Betriebs
   if(w.st==='on'&&w.rp&&w.rp.st==='plan'&&S.day>=w.rp.t){if(rnd()<WRP_P){w.rp.st='ok';logMsg(S,'Repowering genehmigt: Im Wald bei '+x.city+' kommen zum Vertragsende '+w.rp.n+' neue, größere Windr'+(w.rp.n===1?'ad':'äder')+'. Die alten laufen bis dahin weiter.');}
     else{w.rpNo=S.day+360;delete w.rp;logMsg(S,'Repowering abgelehnt: Die Behörde hat die neuen Windräder bei '+x.city+' nicht genehmigt. Ein neuer Antrag ist in einem Jahr möglich, solange der Vertrag noch läuft.');}}
+  if(w.st==='on'&&w.own&&S.day<w.end){const a=w.own.base*S.inf*WOWN_Y/12*windOwnF(S,x);money('Windpark: Ausschüttung',a);}
+  if(w.st==='on'&&w.own&&S.day>=w.end){delete w.own;logMsg(S,'Bürgerwindpark bei '+x.city+': Mit dem Vertragsende endet auch deine Beteiligung.');}
   if(w.st==='on'){if(S.day>=w.end){if(w.rp&&w.rp.st==='ok'){const o=w.n;w.n=w.rp.n;w.r=w.rp.r;w.big=1;w.st='bau';w.t=S.day+WRP_BAU;delete w.rp;delete w.ext;logMsg(S,'Repowering bei '+x.city+': Die '+o+' alten Windräder werden durch '+w.n+' neue ersetzt. Etwa '+Math.round(WRP_BAU/30)+' Monate Umbau ohne Pacht, danach ein neuer Vertrag über '+WIND_YRS+' Jahre.');return;}
     delete x.wind;logMsg(S,'Windpark-Vertrag ausgelaufen: Die Windräder im Wald bei '+x.city+' werden abgebaut, die Fläche wird wieder aufgeforstet.');return;}
     if(!w.rpTold&&w.end-S.day<=WRP_WIN&&!w.rp){w.rpTold=1;logMsg(S,'Windpark bei '+x.city+': Der Vertrag endet am '+dateOf(w.end).txt+'. Jetzt kannst du Repowering beantragen (neue, größere Windräder) oder um '+WEXT_Y+' Jahre verlängern.');}
@@ -1345,7 +1347,55 @@ function windRpWhy(S,x){const w=x&&x.wind;if(!w||w.st!=='on')return 'Repowering 
 function windRpStart(S,uid){const x=S.props.find(o=>o.uid===uid),e=windRpWhy(S,x);if(e)return e;const c=windRpCalc(S,x);x.wind.rp={st:'plan',t:S.day+WRP_T,n:c.n,r:c.r};logMsg(S,'Repowering beantragt für den Windpark bei '+x.city+'. Entscheid der Behörde in etwa einem Jahr, die alten Windräder laufen weiter.');return null;}
 function windExtWhy(S,x){const w=x&&x.wind;if(!w||w.st!=='on')return 'Verlängern geht nur für laufende Windräder.';if(w.ext)return 'Der Vertrag wurde schon einmal verlängert. Die Windräder sind dann zu alt.';if(w.rp)return 'Für diesen Windpark läuft schon das Repowering.';if(w.end-S.day>WEXT_WIN)return 'Verlängern geht ab zwei Jahren vor Vertragsende (ab '+dateOf(w.end-WEXT_WIN).txt+').';return null;}
 function windExt(S,uid){const x=S.props.find(o=>o.uid===uid),e=windExtWhy(S,x);if(e)return e;x.wind.end+=WEXT_Y*360;x.wind.ext=1;logMsg(S,'Windpark bei '+x.city+' um '+WEXT_Y+' Jahre verlängert, Pacht wie bisher bis '+dateOf(x.wind.end).txt+'.');return null;}
-function windVal(S,x){const w=x.wind;if(!w||w.st!=='on')return 0;return windYear(S,x)*Math.max(0,(w.end-S.day)/360)*0.5;}
+function windVal(S,x){const w=x.wind;if(!w)return 0;return windOwnVal(S,x)+(w.st!=='on'?0:windYear(S,x)*Math.max(0,(w.end-S.day)/360)*0.5);}
+/* ---------- V139: Solar-Repowering, Erbbaurecht, Forward-Darlehen, Bürgerwindpark, Dachpacht ---------- */
+// Solarpark: Repowering (neue, stärkere Module, gleiche Fläche) und Verlängerung, wie bei Windrädern
+const SRP_WIN=3*360,SRP_T=360,SRP_P=0.9,SRP_R=1.5,SRP_BAU=90,SEXT_Y=5,SEXT_WIN=2*360;
+function solRpWhy(S,x){const w=x&&x.solar;if(!w||w.st!=='on')return 'Repowering geht nur für laufende Solarparks.';if(w.rp)return w.rp.st==='ok'?'Das Repowering ist schon genehmigt.':'Der Antrag läuft schon.';if(w.end-S.day>SRP_WIN)return 'Repowering kannst du ab drei Jahren vor Vertragsende beantragen (ab '+dateOf(w.end-SRP_WIN).txt+').';if(w.rpNo&&w.rpNo>S.day)return 'Ein neuer Antrag ist ab '+dateOf(w.rpNo).txt+' möglich.';if(w.end-S.day<SRP_T/2)return 'Für einen Antrag ist es zu knapp vor dem Vertragsende.';return null;}
+function solRpStart(S,uid){const x=S.props.find(o=>o.uid===uid),e=solRpWhy(S,x);if(e)return e;x.solar.rp={st:'plan',t:S.day+SRP_T,r:x.solar.r*SRP_R};logMsg(S,'Repowering beantragt für den Solarpark bei '+x.city+'. Entscheid in etwa einem Jahr, die alten Module laufen weiter.');return null;}
+function solExtWhy(S,x){const w=x&&x.solar;if(!w||w.st!=='on')return 'Verlängern geht nur für laufende Solarparks.';if(w.ext)return 'Der Vertrag wurde schon einmal verlängert.';if(w.rp)return 'Für diesen Solarpark läuft schon das Repowering.';if(w.end-S.day>SEXT_WIN)return 'Verlängern geht ab zwei Jahren vor Vertragsende (ab '+dateOf(w.end-SEXT_WIN).txt+').';return null;}
+function solExt(S,uid){const x=S.props.find(o=>o.uid===uid),e=solExtWhy(S,x);if(e)return e;x.solar.end+=SEXT_Y*360;x.solar.ext=1;logMsg(S,'Solarpark bei '+x.city+' um '+SEXT_Y+' Jahre verlängert, Pacht wie bisher.');return null;}
+// Erbbaurecht: Baugrundstück für 99 Jahre zum Bebauen überlassen, jährlicher Erbbauzins (4 % des Bodenwerts, steigt mit der Inflation)
+const EB_Z=0.04,EB_YRS=99,EB_WHO=['eine Familie','eine Wohnungsgenossenschaft','ein Handwerksbetrieb','eine Kirchengemeinde','ein Projektentwickler','ein junges Paar'];
+function ebWhy(S,x){if(!x||x.type!=='grund')return 'Erbbaurecht geht nur bei unbebauten Baugrundstücken.';if(REG[x.lage].foreign)return 'Nur in Deutschland.';if(x.iv)return 'Nicht für Grundstücke der Immobilienverwaltung.';if(x.bau)return 'Hier wird gerade gebaut.';if(pachtOn(S,x))return 'Das Grundstück ist verpachtet.';if(x.eb)return 'Das Erbbaurecht ist schon vergeben.';return null;}
+function ebCalc(S,x){return {r:propValue(x,S)*EB_Z/S.inf,year:propValue(x,S)*EB_Z,who:EB_WHO[(x.uid*7+Math.floor(S.day/360))%EB_WHO.length]};}
+function ebStart(S,uid){const x=S.props.find(o=>o.uid===uid),e=ebWhy(S,x);if(e)return e;const c=ebCalc(S,x);x.eb={r:c.r,who:c.who,start:S.day,end:S.day+EB_YRS*360};logMsg(S,'Erbbaurecht vergeben: '+c.who+' bebaut dein Grundstück in '+x.city+'. Du bekommst '+Math.round(c.year)+' € Erbbauzins im Jahr (steigt mit der Inflation), das Grundstück bleibt deins.');return null;}
+function ebYear(S,x){return x.eb?x.eb.r*S.inf:0;}
+function ebMonth(S,x,money){if(!x.eb)return 0;const r=ebYear(S,x)/12;money('Erbbauzins',r);x.inc=(x.inc||0)+r;return r;}
+// Forward-Darlehen: bis 3 Jahre vor Ende der Zinsbindung den heutigen Zins sichern, Aufschlag je Monat Vorlauf
+const FW_WIN=3*360,FW_A=0.015;
+function fwWhy(S,x){const l=x&&x.loan;if(!l)return 'Kein Kredit vorhanden.';if(x.iv)return 'Nicht für Objekte der Immobilienverwaltung.';if(l.fw)return 'Das Forward-Darlehen ist schon abgeschlossen.';if(l.due!=null)return 'Die Anschlussfinanzierung ist schon offen.';if(l.zbEnd-S.day>FW_WIN)return 'Ein Forward-Darlehen geht ab drei Jahren vor Ende der Zinsbindung (ab '+dateOf(l.zbEnd-FW_WIN).txt+').';if(l.zbEnd-S.day<=ZB_PRE)return 'Die Anschlussfinanzierung steht gleich an.';return null;}
+function fwCalc(S,x,zb,st){const l=x.loan,m=Math.max(0,Math.round((l.zbEnd-S.day)/30)),a=FW_A*m;return {m,a,rate:propBaseRate(S,x,l.bal)+zbAdj(zb,st)+a,zb,st,from:l.zbEnd};}
+function fwStart(S,uid,zb,st){const x=S.props.find(o=>o.uid===uid),e=fwWhy(S,x);if(e)return e;zb=Number(zb);st=Number(st);if(!ZB_OPT.includes(zb)||!ST_OPT.includes(st))return 'Ungültige Auswahl.';const c=fwCalc(S,x,zb,st);x.loan.fw={rate:c.rate,zb,st,day:S.day};
+  logMsg(S,'Forward-Darlehen für '+x.city+' abgeschlossen: Ab '+dateOf(c.from).txt+' gilt '+pc(c.rate)+' für '+zb+' Jahre (inkl. '+String(Math.round(c.a*100)/100).replace('.',',')+' Punkte Aufschlag für '+c.m+' Monate Vorlauf).');return null;}
+function fwApply(S,x){const l=x.loan,f=l.fw;Object.assign(l,{rate:f.rate,pay:l.bal*(f.rate+2)/1200,zb:f.zb,st:f.st,zbEnd:S.day+f.zb*360,k0:S.day,st0:l.bal,stY:0,stU:0});delete l.fw;delete l.due;delete l.shown;delete l.kd;
+  logMsg(S,'Forward-Darlehen greift: Immobilienkredit '+x.city+' läuft jetzt zu '+pc(l.rate)+', '+l.zb+' Jahre fest.');}
+// Bürgerwindpark: selbst Anteile an den Windrädern im eigenen Wald kaufen. Ausschüttung ca. 9 % im Jahr auf den Grundbetrag, schwankt mit dem Wind (fest je Jahr), endet mit dem Vertrag.
+const WIND_INV=1600000,WOWN_Y=0.09,WOWN_S=[0.1,0.25,0.5];
+function windOwnWhy(S,x){const w=x&&x.wind;if(!w||(w.st!=='on'&&w.st!=='bau'))return 'Beteiligen kannst du dich, sobald die Windräder gebaut werden.';if(w.own)return 'Du bist schon beteiligt.';if(w.rp)return 'Der Windpark wird bald erneuert. Beteiligen kannst du dich danach.';if(w.st==='on'&&w.end-S.day<5*360)return 'Der Vertrag läuft nur noch kurz, eine Beteiligung lohnt nicht mehr.';return null;}
+function windOwnRem(S,w){return w.st==='on'?Math.max(0,(w.end-S.day)/360):WIND_YRS;}
+function windOwnCalc(S,x,s){const w=x.wind,base=s*w.n*WIND_INV*(w.big?WRP_R*0.9:1),rem=windOwnRem(S,w);return {s,base,cost:base*S.inf*rem/WIND_YRS,year:base*S.inf*WOWN_Y,rem};}
+function windOwnStart(S,uid,s){const x=S.props.find(o=>o.uid===uid),e=windOwnWhy(S,x);if(e)return e;if(!WOWN_S.includes(s))return 'Ungültiger Anteil.';const c=windOwnCalc(S,x,s);if(c.cost>S.cash+1e-6)return 'Dafür brauchst du '+Math.round(c.cost)+' €.';
+  S.cash-=c.cost;addL(S,'Windpark: Beteiligung',-c.cost);x.wind.own={s,base:c.base,inv:c.cost,since:S.day};logMsg(S,'Bürgerwindpark: Du hältst jetzt '+Math.round(s*100)+' % am Windpark bei '+x.city+' für '+Math.round(c.cost)+' €. Ausschüttung im Schnitt ca. '+Math.round(c.year)+' € im Jahr, je nach Wind.');return null;}
+function windOwnF(S,x){return 0.75+0.5*fiHash(x.uid*31+dateOf(S.day).y*7);}
+function windOwnVal(S,x){const w=x.wind;return w&&w.own?w.own.base*S.inf*windOwnRem(S,w)/WIND_YRS*0.9:0;}
+// Dachflächen verpachten: Mobilfunkmast oder Solaranlage eines Betreibers, 20 Jahre feste Pacht (steigt mit der Inflation)
+const DACH_YRS=20,DACH={funk:{n:'Mobilfunkmast',t:['mfh','hoch','buero','wgh'],d:'Ein Netzbetreiber stellt einen Mast aufs Dach.'},solar:{n:'Solaranlage',t:['halle','markt','ekz','buero','mfh'],d:'Ein Energieversorger belegt das Dach mit Solarmodulen.'}};
+function dachKinds(x){return Object.keys(DACH).filter(k=>DACH[k].t.includes(x.type));}
+function dachWhy(S,x){if(!x||!dachKinds(x).length)return 'Dafür eignen sich nur Mehrfamilien-, Büro-, Geschäftshäuser und Gewerbebauten.';if(REG[x.lage].foreign)return 'Nur in Deutschland.';if(x.iv)return 'Nicht für Objekte der Immobilienverwaltung.';if(x.bau)return 'Erst nach dem Bau.';if(x.dach)return 'Das Dach ist schon verpachtet.';return null;}
+function dachYear0(x,k){return k==='funk'?(x.type==='hoch'?9000:6000):Math.round(x.m2*0.5*3);}
+function dachStart(S,uid,k){const x=S.props.find(o=>o.uid===uid),e=dachWhy(S,x);if(e)return e;if(!dachKinds(x).includes(k))return 'Das passt nicht zu diesem Gebäude.';x.dach={k,r:dachYear0(x,k),start:S.day,end:S.day+DACH_YRS*360};logMsg(S,'Dach verpachtet: '+DACH[k].n+' auf '+PT[x.type].name+' in '+x.city+', '+Math.round(x.dach.r*S.inf)+' € im Jahr, '+DACH_YRS+' Jahre.');return null;}
+function dachMonth(S,x,money){const d=x.dach;if(!d)return 0;if(S.day>=d.end){delete x.dach;logMsg(S,'Dachpacht ausgelaufen: '+PT[x.type].name+' in '+x.city+'. Du kannst das Dach neu verpachten.');return 0;}const r=d.r*S.inf/12;money('Pachteinnahmen',r);x.inc=(x.inc||0)+r;return r;}
+function dachVal(S,x){const d=x.dach;return d?d.r*S.inf*Math.max(0,(d.end-S.day)/360)*0.5:0;}
+// Finanzverwalter (Haken „Umschulden“): beantragt Repowering rechtzeitig und schuldet Immobilienkredite um, wenn es sich trotz Vorfälligkeitsentschädigung lohnt
+function fvLand(S){if(!fvOn(S)||!S.fv.refi)return;
+  for(const x of S.props.slice()){if(x.iv)continue;
+    if(x.wind&&!windRpWhy(S,x)){windRpStart(S,x.uid);fvLog(S,'Ich habe für den Windpark bei '+x.city+' das Repowering beantragt: weniger, aber größere Windräder bringen mehr Pacht.');}
+    if(x.solar&&!solRpWhy(S,x)){solRpStart(S,x.uid);fvLog(S,'Ich habe für den Solarpark bei '+x.city+' das Repowering beantragt: neue Module bringen mehr Pacht.');}
+    const l=x.loan;if(!l||x.mc||l.due!=null||l.fw)continue;loanFix(S,l);const nr=anschlussCalc(S,x,10,l.st,0).rate,yrs=Math.min(Math.max(0,(l.zbEnd-S.day)/360),10),save=(l.rate-nr)/100*l.bal*yrs*0.8,fee=propVfe(S,x,l.bal);
+    if(nr<l.rate-0.4&&save>fee*1.25+1000&&fee<=Math.max(0,S.cash)){const old=l.rate;if(propUmschuld(S,x.uid))continue;const z=zbSuggest(S,x,l.bal);anschluss(S,x.uid,z.zb,z.st,0);
+      fvLog(S,'Ich habe den Immobilienkredit '+x.city+' umgeschuldet: von '+pc(old)+' auf '+pc(x.loan?x.loan.rate:0)+'. Die Vorfälligkeitsentschädigung ('+eur0(fee)+') holt die Ersparnis von ca. '+eur0(save)+' locker wieder rein.');}}}
+
 /* ---------- V120: Ackerland (Landpacht), Umwidmung zu Bauland, Solarpark ---------- */
 const ACKER_P=0.055,BL_MAXHA=2,BL_COST=20000,BL_P=0.3,BL_PRAND=0.5,BL_NETTO=0.7,BL_ERS=45,BL_NO=5*360,BL_AGAIN=2*360,SOL_HA=5,SOL_MAXHA=40,SOL_P=3000,SOL_YRS=25;
 function ackerHa(x){return (x.m2||0)/10000;}
@@ -1385,7 +1435,10 @@ function solMonth(S,x,rnd,money){const w=x.solar;if(!w)return;
   if(w.st==='plan'&&S.day>=w.t){if(rnd()<0.8){w.st='bau';w.t=S.day+180;logMsg(S,'Solarpark genehmigt: Auf deinem Acker bei '+x.city+' wird gebaut. Die Pacht beginnt in etwa einem halben Jahr.');}
     else{delete x.solar;x.solNo=S.day+2*360;logMsg(S,'Solarpark abgelehnt: Die Gemeinde hat den Solarpark bei '+x.city+' nicht genehmigt. Ein neuer Antrag ist in zwei Jahren möglich.');}return;}
   if(w.st==='bau'&&S.day>=w.t){w.st='on';w.end=S.day+SOL_YRS*360;logMsg(S,'Solarpark in Betrieb: Ab jetzt bekommst du '+Math.round(solYear(S,x))+' € Pacht im Jahr, '+SOL_YRS+' Jahre lang.');}
-  if(w.st==='on'){if(S.day>=w.end){delete x.solar;logMsg(S,'Solarpark-Vertrag ausgelaufen: Die Module bei '+x.city+' werden abgebaut, der Acker geht wieder an den Landwirt.');return;}
+  if(w.st==='on'&&w.rp&&w.rp.st==='plan'&&S.day>=w.rp.t){if(rnd()<SRP_P){w.rp.st='ok';logMsg(S,'Repowering genehmigt: Der Solarpark bei '+x.city+' bekommt zum Vertragsende neue, stärkere Module.');}else{w.rpNo=S.day+360;delete w.rp;logMsg(S,'Repowering abgelehnt: Ein neuer Antrag für den Solarpark bei '+x.city+' ist in einem Jahr möglich.');}}
+  if(w.st==='on'){if(S.day>=w.end){if(w.rp&&w.rp.st==='ok'){w.r=w.rp.r;w.st='bau';w.t=S.day+SRP_BAU;delete w.rp;delete w.ext;logMsg(S,'Repowering bei '+x.city+': Die alten Module werden gegen neue getauscht. Etwa drei Monate ohne Pacht, danach ein neuer Vertrag über '+SOL_YRS+' Jahre.');return;}
+    delete x.solar;logMsg(S,'Solarpark-Vertrag ausgelaufen: Die Module bei '+x.city+' werden abgebaut, der Acker geht wieder an den Landwirt.');return;}
+    if(!w.rpTold&&w.end-S.day<=SRP_WIN&&!w.rp){w.rpTold=1;logMsg(S,'Solarpark bei '+x.city+': Der Vertrag endet am '+dateOf(w.end).txt+'. Jetzt kannst du Repowering beantragen oder verlängern.');}
     const r=solYear(S,x)/12;money('Pachteinnahmen',r);x.inc=(x.inc||0)+r;}}
 function landInc(S,x){return (PT[x.type]&&PT[x.type].agr?ackerYear(S,x)/12:0)+(x.solar&&x.solar.st==='on'?solYear(S,x)/12:0)+(x.wind&&x.wind.st==='on'?windYear(S,x)/12:0);}
 function ackerMonth(S,x,rnd,money){const r=ackerYear(S,x)/12;if(r>0){money('Pachteinnahmen',r);x.inc=(x.inc||0)+r;}solMonth(S,x,rnd,money);if(PT[x.type].agr)blMonth(S,x,rnd,money);}
@@ -2952,7 +3005,7 @@ function debtService(S){if(S._iv)return ivCover(S).ds;let s=leaseTotal(S)+lombIn
 // dazu Erträge aus Vermögen: Geld, Tagesgeld und Depot mit 3 % im Jahr (Zinsen, Dividenden), freies Eigenkapital in Immobilien mit 1,5 % im Jahr (Sicherheit für eine Grundschuld).
 const KR_KAP=0.03,KR_SICH=0.015;
 function loanParts(S){
-  let rent=0,land=0,sich=0;S.props.forEach(x=>{if(x.iv)return;if(!x.own&&!x.bz&&x.vac<=0)rent+=rentNow(x,S);if(pachtOn(S,x))rent+=x.pacht.r;if(!x.bau){land+=landInc(S,x);if(PT[x.type]&&PT[x.type].forst&&x.fo)land+=waldJagd(S,x)/12;}sich+=Math.max(0,propValue(x,S)-propDebt(S,x));});
+  let rent=0,land=0,sich=0;S.props.forEach(x=>{if(x.iv)return;if(!x.own&&!x.bz&&x.vac<=0)rent+=rentNow(x,S);if(pachtOn(S,x))rent+=x.pacht.r;rent+=ebYear(S,x)/12+(x.dach?x.dach.r*S.inf/12:0);if(x.wind&&x.wind.own&&x.wind.st==='on')land+=x.wind.own.base*S.inf*WOWN_Y/12;if(!x.bau){land+=landInc(S,x);if(PT[x.type]&&PT[x.type].forst&&x.fo)land+=waldJagd(S,x)/12;}sich+=Math.max(0,propValue(x,S)-propDebt(S,x));});
   let biz=0;BIZ.forEach(b=>{biz+=(S.biz[b.id]||0)*bizProf(S,b);});if(S.firm)biz+=Math.max(0,fiAvg(S));biz+=fiSum(S,()=>Math.max(0,fiAvg(S)));
   let kap=Math.max(0,S.cash);BANKS.forEach(b=>{kap+=S.tg[b.id]||0;});S.fest.forEach(f=>{kap+=f.amt;});for(const id in S.hold)kap+=S.hold[id].units*S.prices[id].p;kap=Math.max(0,kap-(S.lombard?S.lombard.bal:0));
   const f=lv(S).limit+(S.upg.bonitaet?0.1:0),o={f,geh:gehaltNow(S),rent:0.7*rent,land:0.7*land,biz:0.5*biz,kap:kap*KR_KAP/12,sich:sich*KR_SICH/12};o.sum=o.geh+o.rent+o.land+o.biz+o.kap+o.sich;o.cap=f*o.sum;return o;}
@@ -2997,7 +3050,7 @@ function kuendOk(S,x){const l=x.loan;return !!(l&&l.due==null&&l.zb>10&&S.day>=l
 function propKuend(S,uid){const x=S.props.find(o=>o.uid===uid);if(!x||!kuendOk(S,x))return 'Kündigung nicht möglich.';x.loan.zbEnd=S.day+180;x.loan.kd=1;logMsg(S,'Immobilienkredit '+x.city+' gekündigt (§ 489 BGB). Die Zinsbindung endet am '+dateOf(x.loan.zbEnd).txt+', dann folgt die Anschlussfinanzierung ohne Vorfälligkeitsentschädigung.');return null;}
 function anschluss(S,uid,zb,st,extra){
   if(ivGo(S,uid))return ivWith(S,()=>anschluss(S,uid,zb,st,extra));
-  const x=S.props.find(o=>o.uid===uid);if(!x||!x.loan||x.loan.due==null)return 'Keine Anschlussfinanzierung fällig.';
+  const x=S.props.find(o=>o.uid===uid);if(!x||!x.loan||x.loan.due==null)return 'Keine Anschlussfinanzierung fällig.';if(x.loan.fw)return 'Du hast ein Forward-Darlehen abgeschlossen, es greift automatisch.';
   zb=Number(zb);st=Number(st);extra=Math.max(0,Number(extra)||0);if(!ZB_OPT.includes(zb)||!ST_OPT.includes(st))return 'Ungültige Auswahl.';
   if(extra>S.cash+1e-6)return 'So viel verfügbares Geld hast du nicht.';
   const l=x.loan;extra=Math.min(extra,l.bal);if(extra>0){S.cash-=extra;l.bal-=extra;addL(S,'Tilgung bei Anschlussfinanzierung',-extra);}
@@ -3028,6 +3081,7 @@ function zbMonth(S){
   for(const x of S.props){const l=x.loan;if(!l)continue;loanFix(S,l);
     if(l.due==null&&S.day>=l.zbEnd-ZB_PRE){l.due=l.zbEnd;l.shown=false;logMsg(S,'Zinsbindung endet am '+dateOf(l.zbEnd).txt+': Immobilienkredit '+x.city+' ('+Math.round(l.bal)+' € offen). Wähle eine Anschlussfinanzierung.');
       if(fvOn(S)){const z=zbSuggest(S,x,l.bal),c=anschlussCalc(S,x,z.zb,z.st,0);fvLog(S,'Beim Immobilienkredit '+x.city+' endet bald die Zinsbindung. Mein Vorschlag: '+z.zb+' Jahre fest, '+z.st+' % Sondertilgung, ca. '+pc(c.rate)+'. Bestätige das im Fenster zur Anschlussfinanzierung, sonst nehme ich zum Stichtag genau das.');}}
+    else if(l.due!=null&&S.day>=l.due&&l.fw)fwApply(S,x);
     else if(l.due!=null&&S.day>=l.due){
       if(fvOn(S)){const z=zbSuggest(S,x,l.bal);anschluss(S,x.uid,z.zb,z.st,0);fvLog(S,'Du hast bei der Anschlussfinanzierung '+x.city+' nichts gewählt. Ich habe meinen Vorschlag abgeschlossen: '+z.zb+' Jahre fest, '+z.st+' % Sondertilgung, '+pc(x.loan?x.loan.rate:0)+'. Das ist günstiger als die automatische Verlängerung der Bank.');}
       else{const c=anschlussCalc(S,x,5,5,0);anschluss(S,x.uid,5,5,0);if(x.loan){x.loan.rate+=PROLONG;x.loan.pay=x.loan.bal*(x.loan.rate+2)/1200;}logMsg(S,'Frist verpasst: Die Bank hat den Kredit '+x.city+' automatisch verlängert (5 Jahre, '+pc(c.rate+PROLONG)+', 0,3 Punkte über dem besten Angebot).');}}
@@ -3091,7 +3145,7 @@ const PACHT_K={land:{n:'Landwirt',use:'als Wiese und Weide',names:['Hof Petersen
   garten:{n:'Freizeitgarten',use:'als Garten mit Obstbäumen',names:['Familie Krüger','Familie Yilmaz','Gartenfreunde Möller','Familie Schulz']},
   stadt:{n:'Stellplätze und Lager',use:'als Stellplätze und Lagerfläche',names:['ParkPlus GmbH','Baufirma Nowak (Lagerplatz)','City-Parken','Wohnmobil-Stellplatz Nord']}};
 function pachtKind(x){return PACHT_LAND.includes(x.lage)?'land':PACHT_STADT.includes(x.lage)?'stadt':'garten';}
-function pachtOk(S,x){return !!x&&x.type==='grund'&&!x.bau&&!pachtOn(S,x);}
+function pachtOk(S,x){return !!x&&x.type==='grund'&&!x.bau&&!pachtOn(S,x)&&!x.eb;}
 function pachtOn(S,x){return !!(x&&x.pacht&&x.pacht.end>S.day);}
 function pachtYear(S,x){const k=pachtKind(x);if(k==='land')return x.m2*0.08*S.inf;if(k==='garten')return x.m2*0.5*S.inf;return Math.max(2*S.inf*x.m2,propValue(x,S)*0.007);}
 function pachtOffer(S,x){const k=pachtKind(x),K=PACHT_K[k],h=(x.uid*7+Math.floor(S.day/360))%K.names.length,f=0.92+((x.uid*13+Math.floor(S.day/30))%17)/100,base=pachtYear(S,x)*f;
@@ -3111,7 +3165,7 @@ function pachtMonth(S,x,money){
   money('Pachteinnahmen',p.r);return p.r;
 }
 function bauOpts(S,x){
-  if(!x||x.type!=='grund'||x.bau||pachtOn(S,x))return [];
+  if(!x||x.type!=='grund'||x.bau||pachtOn(S,x)||x.eb)return [];
   const R=REG[x.lage];return BAU.filter(b=>regT(x.lage,b.type)&&(!b.big||CITY.includes(x.lage))&&(!b.de||!R.foreign));
 }
 function bauCalc(S,x,b,ls,A){
@@ -3349,7 +3403,7 @@ function propRepay(S,uid,amt){
   else{if(x.mc&&(l.bal/Math.max(1,propValue(x,S))<=0.8||mcNeed(S,x)<1)){delete x.mc;logMsg(S,'Nachschuss erledigt: Die Bank ist für '+PT[x.type].name+' in '+x.city+' zufrieden.');}}return null;
 }
 // V137: jederzeit umschulden. Vorfälligkeitsentschädigung auf die ganze Restschuld (nach 10 Jahren frei), danach zwei Monate Zeit für die neue Finanzierung.
-function propUmschuldOk(S,x){const l=x&&x.loan;if(!l)return 'Kein Kredit vorhanden.';if(l.due!=null)return 'Die Anschlussfinanzierung ist schon offen.';if(x.mc)return 'Erst die Nachschusspflicht erledigen.';return null;}
+function propUmschuldOk(S,x){const l=x&&x.loan;if(!l)return 'Kein Kredit vorhanden.';if(l.due!=null)return 'Die Anschlussfinanzierung ist schon offen.';if(l.fw)return 'Das Forward-Darlehen ist schon abgeschlossen.';if(x.mc)return 'Erst die Nachschusspflicht erledigen.';return null;}
 function propUmschuld(S,uid){
   if(ivGo(S,uid))return ivWith(S,()=>propUmschuld(S,uid));
   const x=S.props.find(o=>o.uid===uid),e=propUmschuldOk(S,x);if(e)return e;const l=x.loan;loanFix(S,l);const fee=propVfe(S,x,l.bal);
@@ -3656,7 +3710,7 @@ function marginCall(S){
 
 /* ---------- Erfolge ---------- */
 function biz10(S){let n=0;for(const k in S.biz)n+=S.biz[k]||0;return n;}
-function passive(S){const l=S.led.last;let t=0;['Mieteinnahmen','Ferienvermietung','Zinsen','Dividenden','Betriebe','Holzverkauf','Jagdpacht'].forEach(k=>{if(l[k]>0)t+=l[k];});return t;}
+function passive(S){const l=S.led.last;let t=0;['Mieteinnahmen','Ferienvermietung','Zinsen','Dividenden','Betriebe','Holzverkauf','Jagdpacht','Pachteinnahmen','Erbbauzins','Windpark: Ausschüttung'].forEach(k=>{if(l[k]>0)t+=l[k];});return t;}
 const ACH=[
  ['nw25','Erster Meilenstein','25.000 € Gesamtvermögen',(S)=>S.peak>=25000&&S.peak>(S.startNw||0)],
  ['nw100','Sechsstellig','100.000 € Gesamtvermögen',(S)=>S.peak>=1e5&&S.peak>(S.startNw||0)],
@@ -3724,7 +3778,7 @@ const LIFE_GRP=[
  ['Arbeit',['Gehalt','Weihnachtsgeld','Bonus','Prämie','Selbstständigkeit','Geschäftsführergehalt','Firma: dein Geschäftsführergehalt','Nebentätigkeit']],
  ['Partner',['Partnereinkommen','Bonus Partner','Weihnachtsgeld Partner']],
  ['Zinsen und Dividenden',['Zinsen','Dividenden','VV-GmbH: Ausschüttung','Firma: Dividende']],
- ['Mieten und Pacht',['Mieteinnahmen','Ferienvermietung','Pachteinnahmen','Jagdpacht','Holzverkauf']],
+ ['Mieten und Pacht',['Mieteinnahmen','Ferienvermietung','Pachteinnahmen','Jagdpacht','Holzverkauf','Erbbauzins','Windpark: Ausschüttung']],
  ['Betriebe und Verkäufe',['Betriebe','Firmenverkauf','Börsengang','Verkauf eigener AG-Aktien','Start-up: Verkaufserlös']],
  ['Erbschaften und Geschenke',['Erbschaft','Schenkung']],
  ['Rente',['Rente','BU-Rente']]];
@@ -3888,6 +3942,7 @@ function monthly(S,rnd){
     if(rent&&!x.fe)M('Mieteinnahmen',rent);
     if(hkA&&!iv&&!x.own&&rent>0&&HK.pct>0){const t=rent*HK.pct/100;money(HKK+' (Mietanteil)',-t);HK.bal+=t;hkNote(HK,'Mietanteil privat',t);if(HK.co.on)HK.co.basis+=t;}
     if(x.pacht)rent+=pachtMonth(S,x,money);
+    if(x.eb&&!iv)rent+=ebMonth(S,x,money);if(x.dach&&!iv)rent+=dachMonth(S,x,money);
     M('Instandhaltung',-maint);
     x.inc=(x.inc||0)+rent;x.exp=(x.exp||0)+maint+interest;
     if(L.repair&&!T.forst&&rnd()<(x.sanUntil>S.day?0.0016:0.004)){const c=propValue(x,S)*(0.03+0.05*rnd());M('Reparaturen',-c);x.exp+=c;if(!x.own&&L.tax>0)S.taxD+=c;logMsg(S,'Reparatur nötig: '+PT[x.type].name+' in '+x.city+'.');}
@@ -3951,7 +4006,7 @@ function monthly(S,rnd){
   tgDaRun(S);
   runPlans(S);
   if(S.fv)fvMonth(S,money,mi);
-  zbMonth(S);
+  zbMonth(S);if(Math.floor(S.day/30)%3===0)fvLand(S);
   if(S.task&&S.cash<0)S.task.minus=1;
   if(mi===11&&S.task)taskYear(S,money);
   if(S.cash<0)money('Dispozinsen',S.cash*L.dispo/1200);
@@ -4108,7 +4163,7 @@ function pc(x,d){d=d==null?2:d;return x.toLocaleString('de-DE',{minimumFractionD
 
 const KEY='vermoegensfabrik-v2';
 // Versionsnummer, bei jeder Veröffentlichung hochzählen (bauen-web.sh liest sie hier)
-const VF_VERSION='138';
+const VF_VERSION='139';
 const $=id=>document.getElementById(id);
 const TAB_ICONS={
   uebers:'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
@@ -4539,14 +4594,18 @@ function vSach(){
 }
 function haTxt(x){const h=waldHa(x);return (h<10?h.toFixed(1):String(Math.round(h))).replace('.',',')+' ha';}
 function propLine(x){return PT[x.type].name+(x.m2?' · '+(PT[x.type].forst||PT[x.type].agr?haTxt(x):x.m2+' m²'):'')+' · '+x.city;}
+// V139: Zusatzzeilen für Erbbaurecht, Dachpacht, Forward-Darlehen
+function extraTxt(x){let h='';if(x.eb)h+='<br><b>Erbbaurecht:</b> '+x.eb.who+' hat das Grundstück bebaut, Erbbauzins <span class="pos">'+eur(ebYear(S,x))+' im Jahr</span> bis '+dateOf(x.eb.end).y+'.';
+  if(x.dach)h+='<br><b>Dach verpachtet:</b> '+DACH[x.dach.k].n+', <span class="pos">'+eur(x.dach.r*S.inf)+' im Jahr</span> bis '+dateOf(x.dach.end).txt+'.';
+  if(x.loan&&x.loan.fw)h+='<br><b>Forward-Darlehen:</b> ab '+dateOf(x.loan.zbEnd).txt+' '+pc(x.loan.fw.rate)+', '+x.loan.fw.zb+' Jahre fest.';return h;}
 function windTxt(x){const w=x.wind;if(!w)return '';const n=w.n+' Windr'+(w.n===1?'ad':'äder');
   if(w.st==='plan')return '<br><b>Windpark:</b> '+n+' in Planung, Entscheid der Behörde ca. '+dateOf(w.t).txt;
   if(w.st==='bau')return '<br><b>Windpark:</b> '+n+' im Bau, Pacht ab ca. '+dateOf(w.t).txt;
-  return '<br><b>Windpark:</b> '+n+' in Betrieb, Pacht <span class="pos">'+eur(windYear(S,x))+' im Jahr</span> bis '+dateOf(w.end).txt+(w.ext?' (verlängert)':'')+(w.rp?(w.rp.st==='ok'?'<br>Repowering genehmigt: danach '+w.rp.n+' neue Windr'+(w.rp.n===1?'ad':'äder')+', '+eur(w.rp.n*w.rp.r*S.inf)+' im Jahr':'<br>Repowering beantragt, Entscheid ca. '+dateOf(w.rp.t).txt):'');}
+  return '<br><b>Windpark:</b> '+n+' in Betrieb, Pacht <span class="pos">'+eur(windYear(S,x))+' im Jahr</span> bis '+dateOf(w.end).txt+(w.ext?' (verlängert)':'')+(w.own?'<br>Deine Beteiligung: '+Math.round(w.own.s*100)+'&nbsp;%, Ausschüttung dieses Jahr ca. <span class="pos">'+eur(w.own.base*S.inf*WOWN_Y*windOwnF(S,x))+'</span> ('+(windOwnF(S,x)>=1?'windreiches':'windschwaches')+' Jahr)':'')+(w.rp?(w.rp.st==='ok'?'<br>Repowering genehmigt: danach '+w.rp.n+' neue Windr'+(w.rp.n===1?'ad':'äder')+', '+eur(w.rp.n*w.rp.r*S.inf)+' im Jahr':'<br>Repowering beantragt, Entscheid ca. '+dateOf(w.rp.t).txt):'');}
 function solTxt(x){const w=x.solar;if(!w)return '';
   if(w.st==='plan')return '<br><b>Solarpark:</b> '+w.ha+' ha in Planung, Entscheid ca. '+dateOf(w.t).txt;
   if(w.st==='bau')return '<br><b>Solarpark:</b> '+w.ha+' ha im Bau, Pacht ab ca. '+dateOf(w.t).txt;
-  return '<br><b>Solarpark:</b> '+w.ha+' ha in Betrieb, Pacht <span class="pos">'+eur(solYear(S,x))+' im Jahr</span> bis '+dateOf(w.end).txt;}
+  return '<br><b>Solarpark:</b> '+w.ha+' ha in Betrieb, Pacht <span class="pos">'+eur(solYear(S,x))+' im Jahr</span> bis '+dateOf(w.end).txt+(w.ext?' (verlängert)':'')+(w.rp?(w.rp.st==='ok'?'<br>Repowering genehmigt: danach ca. '+eur(w.ha*w.rp.r*S.inf)+' im Jahr':'<br>Repowering beantragt, Entscheid ca. '+dateOf(w.rp.t).txt):'');}
 function ackerInfo(x){const ha=ackerHa(x),free=Math.max(0,ha-solHaOn(x));
   return '<b>Ackerland, '+haTxt(x)+'</b>: '+(free>0?'an einen Landwirt verpachtet ('+haTxt({m2:free*10000})+'), Pacht ca. <span class="pos">'+eur(ackerYear(S,x))+' im Jahr</span>':'ganz mit dem Solarpark belegt')+
    '<br>Kosten (Grundsteuer, Beiträge) ca. '+eur(maintYear(S,x))+' im Jahr'+solTxt(x)+
@@ -4780,12 +4839,12 @@ function vRe(){
         (x.bau?'Wird gebaut: noch keine Miete':(T.forst?waldInfo(x):T.agr?ackerInfo(x):T.norent?(pachtOn(S,x)?'<b>Verpachtet</b> an '+x.pacht.who+' '+x.pacht.use+': '+eur(x.pacht.r)+' im Monat bis '+dateOf(x.pacht.end).txt+'. Bis dahin kein Bau möglich.':'Unbebaut: keine Miete, nur Wertentwicklung. Du kannst hier bauen'+(x.type==='grund'?' oder verpachten':'')+'.'):(x.fe?(x.vac>0?'<b>Ferienvermietung</b> startet in '+x.vac+' Monat(en). Bis dahin keine Einnahmen.':'<b>Ferienvermietung</b>: im Schnitt ca. '+eur(rent)+' im Monat nach Agentur und Reinigung, stark saisonal'+(x.fe.last>0?' (letzter Monat '+eur(x.fe.last)+')':'')):x.vac>0?'Leerstand, noch '+x.vac+' Monat(e) ohne Miete':'Vermietet für ca. '+eur(rent)+' im Monat'+(T.hol&&R.sea?' (Durchschnitt, im Jahr saisonal)':'')+mlLine(x)))))+
      '<br>Kaufpreis '+eur(x.ask)+' (inkl. Nebenkosten '+eur(x.basis)+')<br>Wert heute '+eur(val)+' <span class="'+cls(val-x.ask)+'">('+sgn(val-x.ask)+', '+sgn((val/x.ask-1)*100,x=>pc(x,1))+' seit dem Kauf)</span>'+yieldLine(x,val)+(x.loan?'<br>Kredit '+eur(x.loan.bal)+' · '+pc(x.loan.rate)+' · Rate '+eur(x.loan.pay)+' im Monat'+loanZbLine(x):'')+mkl.map(l=>'<br>Modernisierungskredit '+eur(l.bal)+' · '+pc(l.rate)+' · Rate '+eur(l.pay)+' im Monat · abbezahlt '+dateOf(S.day+l.left*30).txt+' (Bank → Meine Kredite)').join('')+
      (!x.bau&&!T.fix&&!T.norent?(A=>'<br>Ausstattung: '+(PAK[A.p]?PAK[A.p].n:'')+(A.ex.length?' mit '+A.ex.map(id=>EXBY[id]?EXBY[id].n:id).join(', '):'')+(A.est?' (geschätzt)':''))(ausOf(x)):'')+(x.mod?'<br><b>'+(x.mod.P?'Kernsanierung':'Umbau')+' läuft:</b> noch '+(x.mod.n-x.mod.m)+' Monat(e), '+eur(x.mod.c)+' insgesamt'+(x.mod.lb>0.5?', davon noch '+eur(x.mod.lb)+' aus dem Kredit':'')+(x.mod.P&&!x.own?', in dieser Zeit keine Miete':''):'')+(x.bau?'<br><b>Im Bau: '+BBY[x.bau.bid].name+'</b>'+(x.bau.aus?', '+PAK[x.bau.aus.p].n+(x.bau.aus.ex.length?' + '+x.bau.aus.ex.length+' Extras':''):'')+' · Monat '+Math.min(x.bau.m+1,x.bau.n)+' von '+x.bau.n+' · bisher bezahlt '+eur(x.bau.paid)+', Baukosten insgesamt ca. '+eur(x.bau.total*S.prices.ix_bau.p/x.bau.ix0):'')+
-     (x.san?'<br><b>Sanierung läuft:</b> noch '+(x.san.n-x.san.m)+' Monat(e), '+eur(x.san.c)+' insgesamt, in dieser Zeit keine Miete':'')+
+     extraTxt(x)+(x.san?'<br><b>Sanierung läuft:</b> noch '+(x.san.n-x.san.m)+' Monat(e), '+eur(x.san.c)+' insgesamt, in dieser Zeit keine Miete':'')+
      (!x.san&&!x.bau&&x.sanUntil>S.day?'<br>Modernisiert, weniger Reparaturen bis '+dateOf(x.sanUntil).y:'')+
      (x.mc?'<br><b class="neg">Nachschusspflicht:</b> Die Bank fordert eine Sondertilgung von ca. '+eur(mcNeed(S,x))+' bis '+dateOf(x.mc.due).txt+'. Tilge den Kredit oder das Objekt wird zwangsversteigert.':'')+
      '<br>Monatlich nach Kosten und Rate: <span class="'+cls(cf)+'">'+sgn(cf)+'</span></div>'+
-     '<div class="acts">'+(S.props.length>1?'<button class="btn" data-act="pfold" data-id="'+x.uid+'">Zuklappen</button>':'')+(T.forst&&!x.bau?(waldCanCut(S,x)?'<button class="btn pri" data-act="wcut" data-id="'+x.uid+'">Holz verkaufen</button>':'')+'<button class="btn" data-act="wauto" data-id="'+x.uid+'">'+(x.fo&&x.fo.auto?'Ernte nur von Hand':'Ernte automatisch')+'</button>'+(!x.wind&&!REG[x.lage].foreign?'<button class="btn" data-act="wind" data-id="'+x.uid+'">Windräder</button>':'')+(x.wind&&!windRpWhy(S,x)?'<button class="btn pri" data-act="windrp" data-id="'+x.uid+'">Repowering</button>':'')+(x.wind&&!windExtWhy(S,x)?'<button class="btn" data-act="windext" data-id="'+x.uid+'">Verlängern</button>':''):'')+(T.agr&&!REG[x.lage].foreign?(!x.bl&&!x.solar&&REG[x.lage].t.grund?'<button class="btn pri" data-act="blantrag" data-id="'+x.uid+'">Bauland beantragen</button>':'')+(!x.solar&&!x.bl?'<button class="btn" data-act="solar" data-id="'+x.uid+'">Solarpark</button>':''):'')+(bauOpts(S,x).length?'<button class="btn pri" data-act="bau" data-id="'+x.uid+'">Bebauen</button>':'')+(pachtOk(S,x)?'<button class="btn" data-act="pacht" data-id="'+x.uid+'">Verpachten</button>':'')+(modOk(S,x)?'<button class="btn" data-act="mod" data-id="'+x.uid+'">Nachrüsten</button>':'')+(sanOk(S,x)?'<button class="btn" data-act="san" data-id="'+x.uid+'">Instandsetzen</button>':'')+(leaseOk(x)&&!x.own&&!x.bau?(UT[x.type]?'<button class="btn" data-act="wohn" data-id="'+x.uid+'">Wohnungen</button>':'<button class="btn" data-act="mlopen" data-id="'+x.uid+'">Miete</button>'):'')+(T.own&&!x.iv?'<button class="btn" data-act="reown" data-id="'+x.uid+'">'+(x.own?'Vermieten':(ownKind(S,x)==='main'?'Selbst bewohnen':'Selbst nutzen'))+'</button>':'')+
-     (x.loan&&x.loan.due!=null?'<button class="btn pri" data-act="zbopen" data-id="'+x.uid+'">Anschlussfinanzierung</button>':'')+(x.loan?'<button class="btn" data-act="repay" data-id="'+x.uid+'">Sondertilgung</button>':'')+(x.loan&&x.loan.due==null&&!x.mc?'<button class="btn" data-act="umschuld" data-id="'+x.uid+'">Umschulden</button>':'')+(x.loan&&kuendOk(S,x)?'<button class="btn" data-act="zbkd" data-id="'+x.uid+'">Kredit kündigen (§ 489)</button>':'')+
+     '<div class="acts">'+(S.props.length>1?'<button class="btn" data-act="pfold" data-id="'+x.uid+'">Zuklappen</button>':'')+(T.forst&&!x.bau?(waldCanCut(S,x)?'<button class="btn pri" data-act="wcut" data-id="'+x.uid+'">Holz verkaufen</button>':'')+'<button class="btn" data-act="wauto" data-id="'+x.uid+'">'+(x.fo&&x.fo.auto?'Ernte nur von Hand':'Ernte automatisch')+'</button>'+(!x.wind&&!REG[x.lage].foreign?'<button class="btn" data-act="wind" data-id="'+x.uid+'">Windräder</button>':'')+(x.wind&&!windRpWhy(S,x)?'<button class="btn pri" data-act="windrp" data-id="'+x.uid+'">Repowering</button>':'')+(x.wind&&!windExtWhy(S,x)?'<button class="btn" data-act="windext" data-id="'+x.uid+'">Verlängern</button>':'')+(x.wind&&!windOwnWhy(S,x)?'<button class="btn" data-act="windown" data-id="'+x.uid+'">Selbst beteiligen</button>':''):'')+(T.agr&&!REG[x.lage].foreign?(!x.bl&&!x.solar&&REG[x.lage].t.grund?'<button class="btn pri" data-act="blantrag" data-id="'+x.uid+'">Bauland beantragen</button>':'')+(!x.solar&&!x.bl?'<button class="btn" data-act="solar" data-id="'+x.uid+'">Solarpark</button>':'')+(x.solar&&!solRpWhy(S,x)?'<button class="btn pri" data-act="solrp" data-id="'+x.uid+'">Repowering</button>':'')+(x.solar&&!solExtWhy(S,x)?'<button class="btn" data-act="solext" data-id="'+x.uid+'">Verlängern</button>':''):'')+(bauOpts(S,x).length?'<button class="btn pri" data-act="bau" data-id="'+x.uid+'">Bebauen</button>':'')+(pachtOk(S,x)?'<button class="btn" data-act="pacht" data-id="'+x.uid+'">Verpachten</button>':'')+(!ebWhy(S,x)?'<button class="btn" data-act="ebopen" data-id="'+x.uid+'">Erbbaurecht</button>':'')+(!dachWhy(S,x)?'<button class="btn" data-act="dach" data-id="'+x.uid+'">Dach verpachten</button>':'')+(x.loan&&!fwWhy(S,x)?'<button class="btn" data-act="fwopen" data-id="'+x.uid+'">Forward-Darlehen</button>':'')+(modOk(S,x)?'<button class="btn" data-act="mod" data-id="'+x.uid+'">Nachrüsten</button>':'')+(sanOk(S,x)?'<button class="btn" data-act="san" data-id="'+x.uid+'">Instandsetzen</button>':'')+(leaseOk(x)&&!x.own&&!x.bau?(UT[x.type]?'<button class="btn" data-act="wohn" data-id="'+x.uid+'">Wohnungen</button>':'<button class="btn" data-act="mlopen" data-id="'+x.uid+'">Miete</button>'):'')+(T.own&&!x.iv?'<button class="btn" data-act="reown" data-id="'+x.uid+'">'+(x.own?'Vermieten':(ownKind(S,x)==='main'?'Selbst bewohnen':'Selbst nutzen'))+'</button>':'')+
+     (x.loan&&x.loan.due!=null&&!x.loan.fw?'<button class="btn pri" data-act="zbopen" data-id="'+x.uid+'">Anschlussfinanzierung</button>':'')+(x.loan?'<button class="btn" data-act="repay" data-id="'+x.uid+'">Sondertilgung</button>':'')+(x.loan&&x.loan.due==null&&!x.mc?'<button class="btn" data-act="umschuld" data-id="'+x.uid+'">Umschulden</button>':'')+(x.loan&&kuendOk(S,x)?'<button class="btn" data-act="zbkd" data-id="'+x.uid+'">Kredit kündigen (§ 489)</button>':'')+
      (propBeleihRoom(S,x)>=1000?'<button class="btn" data-act="beleih" data-id="'+x.uid+'">Beleihen</button>':'')+(x.fe?'<button class="btn" data-act="feoff" data-id="'+x.uid+'">Wieder normal vermieten</button>':(!feWhy(S,x)?'<button class="btn" data-act="fe" data-id="'+x.uid+'">Ferienvermietung</button>':''))+(ivOn(S)&&!ivMoveWhy(S,x)?'<button class="btn" data-act="ivmove" data-id="'+x.uid+'">In Firma einbringen</button>':'')+'<button class="btn" data-act="resell" data-id="'+x.uid+'">Verkaufen</button></div></div>';
   });
   h+='</section><section><h2>Marktplatz</h2><label class="dl" for="selReg">Region</label><select id="selReg" class="inp"><option value="all"'+(rsel.reg==='all'?' selected':'')+'>Alle Regionen</option>';
@@ -5477,7 +5536,7 @@ function act(a,id,fi){
   if(a==='fvpuf'){const ex=fvExpOf(S),r3=Math.ceil(ex*3/500)*500;return askAmount({title:'Sicherheitspolster',note:'So viel hält er immer sehr sicher und jederzeit verfügbar bereit (Tagesgeld und Aktionskonten, dein vorhandenes Tagesgeld zählt mit). Erst wenn das Polster voll ist, tilgt er oder legt an. Jetzt sicher: '+eur(fvSafe(S))+'.'+(ex>0?' Faustregel: 3 Monatsausgaben, bei dir ca. '+eur(r3)+'.':''),label:'Betrag in €',init:S.fv.puf||'',presets:(ex>0?[{t:'3 Monatsausgaben',v:r3,set:true},{t:'6 Monatsausgaben',v:r3*2,set:true}]:[]).concat([5000,10000,20000].map(v=>({t:v+' €',v,set:true}))),ok:'Festlegen',onOk:v=>{const e=fvPufSet(S,v);if(!e){toast('Polster gespeichert.');commit();}return e;}});}
   if(a==='fvin')return askAmount({title:'In den Topf einzahlen',note:'Verfügbar: '+eur(S.cash)+'.',presets:[1000,5000,10000].map(v=>({t:v+' €',v})),ok:'Einzahlen',onOk:v=>{const e=fvIn(S,v);if(!e){toast('Eingezahlt.');commit();}return e;}});
   if(a==='fvout')return askAmount({title:'Aus dem Topf auszahlen',note:'Im Topf: '+eur(S.fv.bal)+'.',init:Math.floor(S.fv.bal),ok:'Auszahlen',onOk:v=>{const e=fvOut(S,v);if(!e){toast('Ausgezahlt.');commit();}return e;}});
-  if(a==='fvset'){const f=S.fv,m=fvMix(S),ck=(id,on,t)=>'<label class="chk"><input type="checkbox" id="'+id+'"'+(on?' checked':'')+'> <span>'+t+'</span></label>';return dlg('Vorgaben Finanzverwalter','<div class="exl">'+ck('fd',f.dispo,'<b>Dispo vermeiden</b><br><span class="note">Erst Topf, dann Tagesgeld, dann Aktionskonten, dann ein günstiger Ratenkredit. Nie Wertpapierkredit.</span>')+ck('fp',f.promo,'<b>Zinsen mitnehmen</b><br><span class="note">Aktionskonten eröffnen, Geld abziehen, wenn der Aktionszins endet, Tagesgeld zur Bank mit dem besten Zins.</span>')+ck('fr',f.repay,'<b>Schulden tilgen</b><br><span class="note">Teuerste zuerst, wenn der Zins höher ist als die Anlage bringt (gerade '+pc(fvHurdle(S))+'). Ratenkredite mit Ablösegebühr (1 %, unter 12 Monaten 0,5 %), Immobilienkredite im Rahmen der Sondertilgung.</span>')+ck('fa',f.anl,'<b>Rest anlegen nach Lage</b><br><span class="note">Über dem Polster: jetzt '+Math.round(m.e*100)+' % Welt-ETF, Rest '+(m.safe==='fest'?'Festgeld':'Anleihen-ETF')+'. Je näher die Rente, desto sicherer. Einmal im Jahr bringt er den Aktienanteil zurück aufs Ziel. Ohne Haken bleibt der Rest im Topf ('+pc(fvRate(S))+').</span>')+ck('fu',f.refi,'<b>Umschulden</b><br><span class="note">Ratenkredite zu einer günstigeren Bank, wenn es sich nach allen Kosten lohnt (alle 3 Monate geprüft).</span>')+'</div>',[{t:'Abbrechen'},{t:'Speichern',pri:true,f:()=>{f.dispo=$('fd').checked;f.promo=$('fp').checked;f.repay=$('fr').checked;f.anl=$('fa').checked;f.refi=$('fu').checked;toast('Gespeichert.');commit();}}]);}
+  if(a==='fvset'){const f=S.fv,m=fvMix(S),ck=(id,on,t)=>'<label class="chk"><input type="checkbox" id="'+id+'"'+(on?' checked':'')+'> <span>'+t+'</span></label>';return dlg('Vorgaben Finanzverwalter','<div class="exl">'+ck('fd',f.dispo,'<b>Dispo vermeiden</b><br><span class="note">Erst Topf, dann Tagesgeld, dann Aktionskonten, dann ein günstiger Ratenkredit. Nie Wertpapierkredit.</span>')+ck('fp',f.promo,'<b>Zinsen mitnehmen</b><br><span class="note">Aktionskonten eröffnen, Geld abziehen, wenn der Aktionszins endet, Tagesgeld zur Bank mit dem besten Zins.</span>')+ck('fr',f.repay,'<b>Schulden tilgen</b><br><span class="note">Teuerste zuerst, wenn der Zins höher ist als die Anlage bringt (gerade '+pc(fvHurdle(S))+'). Ratenkredite mit Ablösegebühr (1 %, unter 12 Monaten 0,5 %), Immobilienkredite im Rahmen der Sondertilgung.</span>')+ck('fa',f.anl,'<b>Rest anlegen nach Lage</b><br><span class="note">Über dem Polster: jetzt '+Math.round(m.e*100)+' % Welt-ETF, Rest '+(m.safe==='fest'?'Festgeld':'Anleihen-ETF')+'. Je näher die Rente, desto sicherer. Einmal im Jahr bringt er den Aktienanteil zurück aufs Ziel. Ohne Haken bleibt der Rest im Topf ('+pc(fvRate(S))+').</span>')+ck('fu',f.refi,'<b>Umschulden und Repowering</b><br><span class="note">Ratenkredite zu einer günstigeren Bank und Immobilienkredite neu finanzieren, wenn es sich trotz aller Kosten lohnt (alle 3 Monate geprüft). Beantragt rechtzeitig das Repowering für Windräder und Solarparks.</span>')+'</div>',[{t:'Abbrechen'},{t:'Speichern',pri:true,f:()=>{f.dispo=$('fd').checked;f.promo=$('fp').checked;f.repay=$('fr').checked;f.anl=$('fa').checked;f.refi=$('fu').checked;toast('Gespeichert.');commit();}}]);}
   if(a==='gkplan')return askAmount({title:'Dauerauftrag Genuss-Konto',note:'Dieser Betrag wandert jeden Monatsende vom verfügbaren Geld auf dein Genuss-Konto. 0 beendet den Dauerauftrag.',label:'Betrag in € pro Monat',init:S.gkPlan||null,allowZero:true,presets:[50,100,200,300,500,1000].map(v=>({t:v+' €',v,set:true})),ok:'Festlegen',onOk:v=>{const e=gkPlanSet(S,v);if(!e){toast('Dauerauftrag gespeichert.');commit();}return e;}});
   if(a==='gkin')return askAmount({title:'Aufs Genuss-Konto einzahlen',note:'Verfügbar: '+eur(S.cash)+'.',presets:[100,500,1000,5000].map(v=>({t:v+' €',v})),ok:'Einzahlen',onOk:v=>{const e=gkIn(S,v);if(!e){toast('Eingezahlt.');commit();}return e;}});
   if(a==='gkout')return askAmount({title:'Vom Genuss-Konto auszahlen',note:'Guthaben: '+eur(S.gk)+'.',init:Math.floor(S.gk),ok:'Auszahlen',onOk:v=>{const e=gkOut(S,v);if(!e){toast('Ausgezahlt.');commit();}return e;}});
@@ -5648,6 +5707,21 @@ function act(a,id,fi){
       [{t:'Abbrechen'},{t:'Beantragen',pri:true,f:()=>{const e=windRpStart(S,x.uid);if(e){derr(e);return false;}toast('Repowering beantragt.');commit();}}]);}
   if(a==='windext'){const x=S.props.find(o=>o.uid===Number(id));if(!x||!x.wind)return;return dlg('Windpark verlängern','<p class="dn">Die alten Windräder laufen '+WEXT_Y+' Jahre länger, die Pacht bleibt wie bisher ('+eur(windYear(S,x))+' im Jahr). Das geht nur einmal, danach sind sie zu alt. Repowering bringt meist mehr.</p><p class="derr" id="derr"></p>',
       [{t:'Abbrechen'},{t:'Verlängern',pri:true,f:()=>{const e=windExt(S,x.uid);if(e){derr(e);return false;}toast('Vertrag verlängert.');commit();}}]);}
+  if(a==='solrp'||a==='solext'){const x=S.props.find(o=>o.uid===Number(id));if(!x||!x.solar)return;const rp=a==='solrp';
+    return dlg(rp?'Repowering Solarpark':'Solarpark verlängern',rp?'<p class="dn">Der Betreiber tauscht zum Vertragsende die alten Module gegen neue, viel stärkere. Den Antrag stellt er jetzt, die alten laufen bis dahin weiter.</p><div class="kv"><span>Jetzt</span><span>'+eur(solYear(S,x))+' im Jahr</span><span>Danach</span><span class="pos">ca. '+eur(solYear(S,x)*SRP_R)+' im Jahr</span><span>Genehmigung</span><span>ca. 1 Jahr ('+Math.round(SRP_P*100)+'&nbsp;%)</span><span>Umbau</span><span>ca. 3 Monate ohne Pacht</span><span>Neuer Vertrag</span><span>'+SOL_YRS+' Jahre</span></div><p class="derr" id="derr"></p>':'<p class="dn">Die Module laufen '+SEXT_Y+' Jahre länger, Pacht wie bisher ('+eur(solYear(S,x))+' im Jahr). Geht nur einmal. Repowering bringt meist mehr.</p><p class="derr" id="derr"></p>',
+      [{t:'Abbrechen'},{t:rp?'Beantragen':'Verlängern',pri:true,f:()=>{const e=rp?solRpStart(S,x.uid):solExt(S,x.uid);if(e){derr(e);return false;}toast(rp?'Repowering beantragt.':'Vertrag verlängert.');commit();}}]);}
+  if(a==='ebopen'){const x=S.props.find(o=>o.uid===Number(id));if(!x)return;const c=ebCalc(S,x);
+    return dlg('Erbbaurecht vergeben','<p class="dn">'+c.who.charAt(0).toUpperCase()+c.who.slice(1)+' möchte dein Grundstück in '+x.city+' für '+EB_YRS+' Jahre pachten und bebauen. Das Grundstück bleibt deins, du bekommst jedes Jahr Erbbauzins.</p><div class="kv"><span>Erbbauzins</span><span class="pos">'+eur(c.year)+' im Jahr</span><span>Höhe</span><span>'+Math.round(EB_Z*100)+'&nbsp;% des Bodenwerts, steigt mit der Inflation</span><span>Laufzeit</span><span>'+EB_YRS+' Jahre</span></div><p class="dn">Selbst bauen oder verpachten kannst du dann nicht mehr. Verkaufen geht weiter, der Vertrag geht auf den Käufer über.</p><p class="derr" id="derr"></p>',
+      [{t:'Abbrechen'},{t:'Vergeben',pri:true,f:()=>{const e=ebStart(S,x.uid);if(e){derr(e);return false;}toast('Erbbaurecht vergeben.');commit();}}]);}
+  if(a==='dach'){const x=S.props.find(o=>o.uid===Number(id));if(!x)return;const ks=dachKinds(x);
+    return dlg('Dach verpachten','<p class="dn">'+PT[x.type].name+' in '+x.city+'. Wähle, wer dein Dach nutzen darf ('+DACH_YRS+' Jahre, Pacht steigt mit der Inflation):</p>'+ks.map((k,i)=>'<label class="chk"><input type="radio" name="dk" value="'+k+'"'+(i===0?' checked':'')+'> <span><b>'+DACH[k].n+'</b>: <span class="pos">'+eur(dachYear0(x,k)*S.inf)+' im Jahr</span><br><span class="note">'+DACH[k].d+'</span></span></label>').join('')+'<p class="derr" id="derr"></p>',
+      [{t:'Abbrechen'},{t:'Verpachten',pri:true,f:()=>{const k=(document.querySelector('input[name=dk]:checked')||{}).value;const e=dachStart(S,x.uid,k);if(e){derr(e);return false;}toast('Dach verpachtet.');commit();}}]);}
+  if(a==='fwopen'){const x=S.props.find(o=>o.uid===Number(id));if(!x||!x.loan)return;const info=()=>{const c=fwCalc(S,x,+$('fwzb').value,+$('fwst').value);$('fwi').innerHTML='Zins ab '+dateOf(c.from).txt+': <b>'+pc(c.rate)+'</b> (darin '+String(Math.round(c.a*100)/100).replace('.',',')+' Punkte Aufschlag für '+c.m+' Monate Vorlauf). Neu ab heute ohne Vorlauf wären es ca. '+pc(c.rate-c.a)+'.';};
+    return dlg('Forward-Darlehen','<p class="dn">Du sicherst dir schon jetzt den Zins für die Anschlussfinanzierung des Kredits '+x.city+' (Restschuld '+eur(x.loan.bal)+', jetzt '+pc(x.loan.rate)+'). Steigen die Zinsen bis dahin, sparst du. Fallen sie, zahlst du trotzdem diesen Zins.</p><label class="dl" for="fwzb">Zinsbindung</label><select id="fwzb" class="inp">'+ZB_OPT.map(z=>'<option value="'+z+'"'+(z===10?' selected':'')+'>'+z+' Jahre</option>').join('')+'</select><label class="dl" for="fwst">Sondertilgung</label><select id="fwst" class="inp">'+ST_OPT.map(s=>'<option value="'+s+'"'+(s===5?' selected':'')+'>'+s+' % im Jahr</option>').join('')+'</select><p class="dn" id="fwi"></p><p class="derr" id="derr"></p>',
+      [{t:'Abbrechen'},{t:'Abschließen',pri:true,f:()=>{const e=fwStart(S,x.uid,+$('fwzb').value,+$('fwst').value);if(e){derr(e);return false;}toast('Forward-Darlehen abgeschlossen.');commit();}}],()=>{$('fwzb').addEventListener('change',info);$('fwst').addEventListener('change',info);info();});}
+  if(a==='windown'){const x=S.props.find(o=>o.uid===Number(id));if(!x||!x.wind)return;
+    return dlg('Bürgerwindpark','<p class="dn">Du kaufst selbst Anteile an den Windrädern in deinem Wald. Dafür bekommst du jeden Monat eine Ausschüttung, im Schnitt ca. '+Math.round(WOWN_Y*100)+'&nbsp;% im Jahr auf den Grundbetrag. In windreichen Jahren mehr, in windschwachen weniger. Mit dem Vertragsende ist die Beteiligung abbezahlt und endet.</p>'+WOWN_S.map((s,i)=>{const c=windOwnCalc(S,x,s);return '<label class="chk"><input type="radio" name="wo" value="'+s+'"'+(i===0?' checked':'')+'> <span><b>'+Math.round(s*100)+' %</b> für '+eur(c.cost)+(c.cost>S.cash?' <span class="neg">(so viel hast du nicht)</span>':'')+'<br><span class="note">Ausschüttung ca. '+eur(c.year)+' im Jahr, noch '+Math.round(c.rem)+' Jahre, zusammen ca. '+eur(c.year*c.rem)+'</span></span></label>';}).join('')+'<p class="derr" id="derr"></p>',
+      [{t:'Abbrechen'},{t:'Beteiligen',pri:true,f:()=>{const s=Number((document.querySelector('input[name=wo]:checked')||{}).value);const e=windOwnStart(S,x.uid,s);if(e){derr(e);return false;}toast('Beteiligung gekauft.');commit();}}]);}
   if(a==='wauto'){const x=S.props.find(o=>o.uid===Number(id));if(!x||!x.fo)return;x.fo.auto=!x.fo.auto;dirty=true;saveLocal();toast(x.fo.auto?'Die Ernte läuft jetzt automatisch.':'Du entscheidest jetzt selbst, wann geerntet wird.');renderView();return;}
   if(a==='san'){const x=S.props.find(o=>o.uid===Number(id));if(!x)return;const c=sanCost(S,x);return dlg('Instandsetzen?','<p class="dn">'+propLine(x)+'. Instandsetzung erneuert Bad, Leitungen, Fassade und Böden im gleichen Standard. Neue Extras gibt es unter Nachrüsten.</p><div class="kv"><span>Kosten insgesamt</span><span>'+eur(c)+'</span><span>Dauer</span><span>3 Monate, in drei Raten</span><span>Wert danach</span><span>steigt um etwa '+eur(c*0.85)+' (zufällig 60 bis 110 % der Kosten)</span><span>Miete danach</span><span>+7 %</span><span>Reparaturen</span><span>8 Jahre lang deutlich seltener</span></div>'+(x.own?'':'<p class="dn">Während der Sanierung ist nicht vermietet, es gibt keine Miete.</p>'),[{t:'Abbrechen'},{t:'Instandsetzen',pri:true,f:()=>{const e=sanStart(S,x.uid);if(e){derr(e);return false;}dirty=true;saveLocal();toast('Instandsetzung gestartet.');}}]);}
   if(a==='fe'){const x=S.props.find(o=>o.uid===Number(id));if(!x)return;const c=feSetup(S,x),now=x.vac>0?0:rentNow(x,S),fa=feAvg(S,x),R=REG[x.lage],sea=R.sea==='ski'?'Winter (Skisaison)':(R.sea?'Sommer':'Frühling bis Herbst und Dezember');
