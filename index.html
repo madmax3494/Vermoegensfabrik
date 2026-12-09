@@ -309,7 +309,7 @@ button.chip:hover{background:var(--accent-soft);color:var(--accent)}
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#f3f5f9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b1020" media="(prefers-color-scheme: dark)">
-<script>window.__web="135";</script>
+<script>window.__web="136";</script>
 </head>
 <body>
 <div class="wrap">
@@ -2935,11 +2935,17 @@ function loanRate(S,ltv){
   return Math.max(1,Math.max(1,S.leit)+1.3+(ltv>0.8?0.5:0)-(S.upg.bonitaet?0.3:0)-0.1*rankOf(S));
 }
 function debtService(S){if(S._iv)return ivCover(S).ds;let s=leaseTotal(S)+lombInterest(S);S.loans.forEach(l=>{if(!(l.pid&&ivIs(S,l.pid)))s+=l.pay;});S.props.forEach(x=>{if(x.loan&&!x.iv)s+=x.loan.pay;});return s;}
+// V136: Kreditrahmen. Die Bank rechnet mit Gehalt, 70 % der Mieten und Pachten (auch Wind, Solar, Acker, Jagd), 50 % der Firmengewinne,
+// dazu Erträge aus Vermögen: Geld, Tagesgeld und Depot mit 3 % im Jahr (Zinsen, Dividenden), freies Eigenkapital in Immobilien mit 1,5 % im Jahr (Sicherheit für eine Grundschuld).
+const KR_KAP=0.03,KR_SICH=0.015;
+function loanParts(S){
+  let rent=0,land=0,sich=0;S.props.forEach(x=>{if(x.iv)return;if(!x.own&&!x.bz&&x.vac<=0)rent+=rentNow(x,S);if(pachtOn(S,x))rent+=x.pacht.r;if(!x.bau){land+=landInc(S,x);if(PT[x.type]&&PT[x.type].forst&&x.fo)land+=waldJagd(S,x)/12;}sich+=Math.max(0,propValue(x,S)-propDebt(S,x));});
+  let biz=0;BIZ.forEach(b=>{biz+=(S.biz[b.id]||0)*bizProf(S,b);});if(S.firm)biz+=Math.max(0,fiAvg(S));biz+=fiSum(S,()=>Math.max(0,fiAvg(S)));
+  let kap=Math.max(0,S.cash);BANKS.forEach(b=>{kap+=S.tg[b.id]||0;});S.fest.forEach(f=>{kap+=f.amt;});for(const id in S.hold)kap+=S.hold[id].units*S.prices[id].p;kap=Math.max(0,kap-(S.lombard?S.lombard.bal:0));
+  const f=lv(S).limit+(S.upg.bonitaet?0.1:0),o={f,geh:gehaltNow(S),rent:0.7*rent,land:0.7*land,biz:0.5*biz,kap:kap*KR_KAP/12,sich:sich*KR_SICH/12};o.sum=o.geh+o.rent+o.land+o.biz+o.kap+o.sich;o.cap=f*o.sum;return o;}
 function loanCapacity(S){
   if(S._iv)return Math.max(0,ivCover(S).rent);
-  let rent=0;S.props.forEach(x=>{if(x.iv)return;if(!x.own&&!x.bz&&x.vac<=0)rent+=rentNow(x,S);if(pachtOn(S,x))rent+=x.pacht.r;});
-  let biz=0;BIZ.forEach(b=>{biz+=(S.biz[b.id]||0)*bizProf(S,b);});if(S.firm)biz+=Math.max(0,fiAvg(S));biz+=fiSum(S,()=>Math.max(0,fiAvg(S)));
-  return (lv(S).limit+(S.upg.bonitaet?0.1:0))*(gehaltNow(S)+0.7*rent+0.5*biz);
+  return loanParts(S).cap;
 }
 function buyCalc(S,x,ek,o){
   const L=lv(S),R=REG[x.lage],nk=Math.round(x.ask*L.gr*R.grM),total=x.ask+nk,zb=o&&ZB_OPT.includes(+o.zb)?+o.zb:10,st=o&&ST_OPT.includes(+o.st)?+o.st:5;
@@ -4074,7 +4080,7 @@ function pc(x,d){d=d==null?2:d;return x.toLocaleString('de-DE',{minimumFractionD
 
 const KEY='vermoegensfabrik-v2';
 // Versionsnummer, bei jeder Veröffentlichung hochzählen (bauen-web.sh liest sie hier)
-const VF_VERSION='135';
+const VF_VERSION='136';
 const $=id=>document.getElementById(id);
 const TAB_ICONS={
   uebers:'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
@@ -4309,6 +4315,10 @@ function vOver(){
    '<div class="acts pad"><button class="btn pri" data-act="retire"'+(pend>0?'':' disabled')+'>Ruhestand antreten</button></div></section>';
   return h;
 }
+// V136: woraus sich der Kreditrahmen zusammensetzt
+function credSec(){const o=loanParts(S),ds=debtService(S),L=[['Gehalt',o.geh],['Mieten und Pachten (70 %)',o.rent],['Wind, Solar, Acker, Jagd (70 %)',o.land],['Firmen und Betriebe (50 %)',o.biz],['Geld und Depot (3 % im Jahr)',o.kap],['Freie Immobilien (1,5 % im Jahr)',o.sich]].filter(x=>x[1]>0.5);
+  return '<section><h2>Dein Kreditrahmen</h2><div class="pad"><div class="kv">'+L.map(x=>'<span>'+x[0]+'</span><span>'+eur(x[1])+' im Monat</span>').join('')+'<span>Davon für Raten erlaubt ('+Math.round(o.f*100)+'&nbsp;%)</span><span><b>'+eur(o.cap)+' im Monat</b></span><span>Deine Raten jetzt</span><span class="'+(ds>o.cap?'neg':'')+'">'+eur(ds)+' im Monat</span><span>Noch frei</span><span class="'+cls(o.cap-ds)+'">'+eur(o.cap-ds)+' im Monat</span></div>'+
+  '<p class="note">So rechnet die Bank bei jedem Kredit, Immobilienkauf und Leasing: Alle Raten zusammen dürfen höchstens diesen Betrag erreichen. Vermögen zählt als Sicherheit mit: Für Geld und Depot rechnet sie mit 3&nbsp;% Ertrag im Jahr, für das schuldenfreie Eigenkapital deiner Immobilien mit 1,5&nbsp;%.</p></div></section>';}
 function vBank(){
   let h=(fvOn(S)?fvCard():'')+'<section><h2>Tagesgeld</h2>';
   BANKS.forEach(b=>{
@@ -4349,6 +4359,7 @@ function vBank(){
     });
   }
   h+='</section>';
+  h+=credSec();
   h+='<section><h2>Ratenkredit</h2>';
   // Kurzform: die drei günstigsten Banken, alle auf Wunsch (S.ui.o.kb)
   const kAll=!!S.ui.o.kb||KBANKS.length<=4,kShow=kAll?KBANKS:KBANKS.slice().sort((a,b)=>kRate(S,a,48)-kRate(S,b,48)).slice(0,3);
