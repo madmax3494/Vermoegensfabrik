@@ -309,7 +309,7 @@ button.chip:hover{background:var(--accent-soft);color:var(--accent)}
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#f3f5f9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b1020" media="(prefers-color-scheme: dark)">
-<script>window.__web="136";</script>
+<script>window.__web="137";</script>
 </head>
 <body>
 <div class="wrap">
@@ -3318,15 +3318,30 @@ function propSell(S,uid){
   const c=propSellCalc(S,S.props[i]);S.cash+=c.net;if(c.tax)addL(S,'Steuern',-c.tax);
   S.loans=S.loans.filter(l=>l.pid!==uid);S.props.splice(i,1);return null;
 }
+// V137: Tilgen wie in echt. Kostenlos sind das Sondertilgungsrecht und eine geforderte Nachschuss-Summe; alles darüber geht jederzeit
+// mit Vorfälligkeitsentschädigung (entgangener Zins bis Ende der Zinsbindung, höchstens bis zum 10. Jahr, plus 0,5 % Bearbeitung).
+// Nach 10 Jahren ist sie frei (§ 489 BGB, im Spiel ohne Kündigungsfrist).
+const VFE_MIN=0.005,VFE_F=0.7;
+function propVfeFree(S,x){const l=x.loan;return !!l&&(S.day>=(l.k0||0)+3600||l.due!=null);}
+function propVfe(S,x,amt){const l=x.loan;if(!l||!(amt>0)||propVfeFree(S,x))return 0;const yrs=Math.max(0,Math.min((l.zbEnd-S.day)/360,10-(S.day-(l.k0||0))/360)),cur=propBaseRate(S,x,Math.max(0,l.bal-amt));return amt*(VFE_MIN+Math.max(0,l.rate-cur)/100*yrs*VFE_F);}
+function propRepayCalc(S,x,amt){const l=x.loan;loanFix(S,l);const bal=l.bal;amt=Math.min(Math.max(0,amt),bal);const mc=x.mc?Math.min(bal,mcNeed(S,x)):0,room=propStRoom(S,x),free=propVfeFree(S,x);
+  const pMc=Math.min(amt,mc),pSt=Math.min(amt-pMc,room),extra=free?0:amt-pMc-pSt,fee=propVfe(S,x,extra);return {amt,mc,room,free,pMc,pSt,extra,fee,all:mc+room};}
 function propRepay(S,uid,amt){
   if(ivGo(S,uid))return ivWith(S,()=>propRepay(S,uid,amt));
   const x=S.props.find(o=>o.uid===uid);if(!x||!x.loan)return 'Kein Kredit vorhanden.';
-  if(!(amt>0))return 'Gib einen Betrag ein.';if(amt>S.cash+1e-6)return 'So viel verfügbares Geld hast du nicht.';
-  loanFix(S,x.loan);const room=propStRoom(S,x);if(room<1)return 'Dein Sondertilgungsrecht ('+x.loan.st+' % im Jahr) ist für dieses Jahr ausgeschöpft. Mehr geht zum Ende der Zinsbindung am '+dateOf(x.loan.zbEnd).txt+'.';
-  if(amt>room+1e-6)return 'Sondertilgung ist nur bis '+Math.floor(room)+' € in diesem Jahr möglich ('+x.loan.st+' % im Jahr). Mehr geht zum Ende der Zinsbindung.';
-  amt=Math.min(amt,x.loan.bal);S.cash-=amt;if(!x.loan.st0)x.loan.st0=x.loan.bal;x.loan.stU+=amt;x.loan.bal-=amt;
-  if(x.loan.bal<0.5){x.loan=null;delete x.mc;}else if(x.mc&&x.loan.bal/Math.max(1,propValue(x,S))<=0.8)delete x.mc;return null;
+  if(!(amt>0))return 'Gib einen Betrag ein.';const c=propRepayCalc(S,x,amt);
+  if(c.amt+c.fee>S.cash+1e-6)return 'So viel verfügbares Geld hast du nicht'+(c.fee?' (inkl. Vorfälligkeitsentschädigung '+Math.ceil(c.fee)+' €)':'')+'.';
+  const l=x.loan;S.cash-=c.amt+c.fee;if(c.fee)addL(S,'Vorfälligkeitsentschädigung',-c.fee);if(!l.st0)l.st0=l.bal;l.stU+=c.pSt;l.bal-=c.amt;
+  if(l.bal<0.5){x.loan=null;delete x.mc;logMsg(S,'Immobilienkredit '+x.city+' komplett abbezahlt'+(c.fee?' (Vorfälligkeitsentschädigung '+Math.round(c.fee)+' €).':'.'));}
+  else{if(x.mc&&(l.bal/Math.max(1,propValue(x,S))<=0.8||mcNeed(S,x)<1)){delete x.mc;logMsg(S,'Nachschuss erledigt: Die Bank ist für '+PT[x.type].name+' in '+x.city+' zufrieden.');}}return null;
 }
+// V137: jederzeit umschulden. Vorfälligkeitsentschädigung auf die ganze Restschuld (nach 10 Jahren frei), danach zwei Monate Zeit für die neue Finanzierung.
+function propUmschuldOk(S,x){const l=x&&x.loan;if(!l)return 'Kein Kredit vorhanden.';if(l.due!=null)return 'Die Anschlussfinanzierung ist schon offen.';if(x.mc)return 'Erst die Nachschusspflicht erledigen.';return null;}
+function propUmschuld(S,uid){
+  if(ivGo(S,uid))return ivWith(S,()=>propUmschuld(S,uid));
+  const x=S.props.find(o=>o.uid===uid),e=propUmschuldOk(S,x);if(e)return e;const l=x.loan;loanFix(S,l);const fee=propVfe(S,x,l.bal);
+  if(fee>S.cash+1e-6)return 'Für die Vorfälligkeitsentschädigung brauchst du '+Math.ceil(fee)+' €.';if(fee){S.cash-=fee;addL(S,'Vorfälligkeitsentschädigung',-fee);}
+  l.zbEnd=S.day+60;l.due=l.zbEnd;l.shown=false;l.um=1;logMsg(S,'Umschuldung '+x.city+': '+(fee?'Vorfälligkeitsentschädigung '+Math.round(fee)+' € gezahlt. ':'')+'Wähle jetzt die neue Finanzierung (Frist bis '+dateOf(l.due).txt+').');return null;}
 function propSetOwn(S,uid,own){
   const x=S.props.find(o=>o.uid===uid);if(!x)return 'Objekt nicht gefunden.';
   if(own&&x.iv)return 'Das Objekt gehört deiner Immobilienverwaltung und kann nicht privat genutzt werden.';
@@ -4080,7 +4095,7 @@ function pc(x,d){d=d==null?2:d;return x.toLocaleString('de-DE',{minimumFractionD
 
 const KEY='vermoegensfabrik-v2';
 // Versionsnummer, bei jeder Veröffentlichung hochzählen (bauen-web.sh liest sie hier)
-const VF_VERSION='136';
+const VF_VERSION='137';
 const $=id=>document.getElementById(id);
 const TAB_ICONS={
   uebers:'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
@@ -4757,7 +4772,7 @@ function vRe(){
      (x.mc?'<br><b class="neg">Nachschusspflicht:</b> Die Bank fordert eine Sondertilgung von ca. '+eur(mcNeed(S,x))+' bis '+dateOf(x.mc.due).txt+'. Tilge den Kredit oder das Objekt wird zwangsversteigert.':'')+
      '<br>Monatlich nach Kosten und Rate: <span class="'+cls(cf)+'">'+sgn(cf)+'</span></div>'+
      '<div class="acts">'+(S.props.length>1?'<button class="btn" data-act="pfold" data-id="'+x.uid+'">Zuklappen</button>':'')+(T.forst&&!x.bau?(waldCanCut(S,x)?'<button class="btn pri" data-act="wcut" data-id="'+x.uid+'">Holz verkaufen</button>':'')+'<button class="btn" data-act="wauto" data-id="'+x.uid+'">'+(x.fo&&x.fo.auto?'Ernte nur von Hand':'Ernte automatisch')+'</button>'+(!x.wind&&!REG[x.lage].foreign?'<button class="btn" data-act="wind" data-id="'+x.uid+'">Windräder</button>':''):'')+(T.agr&&!REG[x.lage].foreign?(!x.bl&&!x.solar&&REG[x.lage].t.grund?'<button class="btn pri" data-act="blantrag" data-id="'+x.uid+'">Bauland beantragen</button>':'')+(!x.solar&&!x.bl?'<button class="btn" data-act="solar" data-id="'+x.uid+'">Solarpark</button>':''):'')+(bauOpts(S,x).length?'<button class="btn pri" data-act="bau" data-id="'+x.uid+'">Bebauen</button>':'')+(pachtOk(S,x)?'<button class="btn" data-act="pacht" data-id="'+x.uid+'">Verpachten</button>':'')+(modOk(S,x)?'<button class="btn" data-act="mod" data-id="'+x.uid+'">Nachrüsten</button>':'')+(sanOk(S,x)?'<button class="btn" data-act="san" data-id="'+x.uid+'">Instandsetzen</button>':'')+(leaseOk(x)&&!x.own&&!x.bau?(UT[x.type]?'<button class="btn" data-act="wohn" data-id="'+x.uid+'">Wohnungen</button>':'<button class="btn" data-act="mlopen" data-id="'+x.uid+'">Miete</button>'):'')+(T.own&&!x.iv?'<button class="btn" data-act="reown" data-id="'+x.uid+'">'+(x.own?'Vermieten':(ownKind(S,x)==='main'?'Selbst bewohnen':'Selbst nutzen'))+'</button>':'')+
-     (x.loan&&x.loan.due!=null?'<button class="btn pri" data-act="zbopen" data-id="'+x.uid+'">Anschlussfinanzierung</button>':'')+(x.loan?'<button class="btn" data-act="repay" data-id="'+x.uid+'">Sondertilgung</button>':'')+(x.loan&&kuendOk(S,x)?'<button class="btn" data-act="zbkd" data-id="'+x.uid+'">Kredit kündigen (§ 489)</button>':'')+
+     (x.loan&&x.loan.due!=null?'<button class="btn pri" data-act="zbopen" data-id="'+x.uid+'">Anschlussfinanzierung</button>':'')+(x.loan?'<button class="btn" data-act="repay" data-id="'+x.uid+'">Sondertilgung</button>':'')+(x.loan&&x.loan.due==null&&!x.mc?'<button class="btn" data-act="umschuld" data-id="'+x.uid+'">Umschulden</button>':'')+(x.loan&&kuendOk(S,x)?'<button class="btn" data-act="zbkd" data-id="'+x.uid+'">Kredit kündigen (§ 489)</button>':'')+
      (propBeleihRoom(S,x)>=1000?'<button class="btn" data-act="beleih" data-id="'+x.uid+'">Beleihen</button>':'')+(x.fe?'<button class="btn" data-act="feoff" data-id="'+x.uid+'">Wieder normal vermieten</button>':(!feWhy(S,x)?'<button class="btn" data-act="fe" data-id="'+x.uid+'">Ferienvermietung</button>':''))+(ivOn(S)&&!ivMoveWhy(S,x)?'<button class="btn" data-act="ivmove" data-id="'+x.uid+'">In Firma einbringen</button>':'')+'<button class="btn" data-act="resell" data-id="'+x.uid+'">Verkaufen</button></div></div>';
   });
   h+='</section><section><h2>Marktplatz</h2><label class="dl" for="selReg">Region</label><select id="selReg" class="inp"><option value="all"'+(rsel.reg==='all'?' selected':'')+'>Alle Regionen</option>';
@@ -5640,8 +5655,12 @@ function act(a,id,fi){
         if(k==='don')r=donate(S,v);else if(k==='donmon')r=donPlan(S,v);else if(k==='stfound')r=stFound(S,v,document.getElementById('stzw').value);else r=stZu(S,v);
         if(typeof r==='string'){toast(r);return false;}if(r&&r.ded>0)toast('Steuerlich absetzbar: '+eur(r.ded)+'. Die Erstattung kommt mit der Steuererklärung.');commit();}}]);return;}
   if(a==='reown'){const x=S.props.find(o=>o.uid===Number(id)),e=propSetOwn(S,x.uid,!x.own);if(e)return toast(e);return commit();}
-  if(a==='repay'){const x=S.props.find(o=>o.uid===Number(id));loanFix(S,x.loan);const room=propStRoom(S,x);return askAmount({title:'Sondertilgung',note:'Restschuld '+eur(x.loan.bal)+' bei '+pc(x.loan.rate)+'. '+(x.iv?'Auf dem Hausverwaltungs-Konto: '+eur(hkOf(S).bal):'Verfügbar: '+eur(S.cash))+'.<br>Dein Sondertilgungsrecht: '+x.loan.st+' % im Jahr, in diesem Jahr noch <b>'+eur(room)+'</b> frei. Mehr geht ohne Vorfälligkeitsentschädigung erst zum Ende der Zinsbindung am '+dateOf(x.loan.zbEnd).txt+'.',
-    presets:presetsOf(Math.min(S.cash,x.loan.bal,room),[1000,5000,10000]),ok:'Tilgen',onOk:v=>propRepay(S,x.uid,v)});}
+  if(a==='repay'){const x=S.props.find(o=>o.uid===Number(id)),c0=(x.iv?ivWith(S,()=>propRepayCalc(S,x,0)):propRepayCalc(S,x,0)),cash=x.iv?hkOf(S).bal:S.cash;
+    return askAmount({title:'Sondertilgung',note:'Restschuld '+eur(x.loan.bal)+' bei '+pc(x.loan.rate)+'. '+(x.iv?'Auf dem Hausverwaltungs-Konto: '+eur(cash):'Verfügbar: '+eur(cash))+'.<br>'+(c0.mc>0?'<b>Nachschuss: '+eur(c0.mc)+'</b> kannst du ohne Gebühr tilgen.<br>':'')+(c0.free?'Die Zinsbindung läuft über 10 Jahre oder endet gerade: Du kannst <b>alles ohne Gebühr</b> tilgen.':'Dein Sondertilgungsrecht: '+x.loan.st+' % im Jahr, in diesem Jahr noch <b>'+eur(c0.room)+'</b> frei. Mehr geht auch, kostet aber Vorfälligkeitsentschädigung (entgangener Zins der Bank bis zum Ende der Zinsbindung).'),
+    presets:presetsOf(Math.min(cash,x.loan.bal),[1000,5000,10000]),ok:'Tilgen',info:v=>{const c=x.iv?ivWith(S,()=>propRepayCalc(S,x,v)):propRepayCalc(S,x,v);return c.fee>0.5?'Davon '+eur(c.extra)+' über dem kostenlosen Rahmen: Vorfälligkeitsentschädigung ca. <b class="neg">'+eur(c.fee)+'</b>. Zusammen '+eur(c.amt+c.fee)+'.':'Ohne Gebühr.';},onOk:v=>propRepay(S,x.uid,v)});}
+  if(a==='umschuld'){const x=S.props.find(o=>o.uid===Number(id)),run=fn=>x.iv?ivWith(S,fn):fn(),fee=run(()=>propVfe(S,x,x.loan.bal)),c=run(()=>anschlussCalc(S,x,10,x.loan.st,0));
+    return dlg('Kredit umschulden?','<p class="dn">Du löst den Immobilienkredit '+x.city+' ab und wählst danach eine neue Finanzierung (zwei Monate Zeit).</p><div class="kv"><span>Restschuld</span><span>'+eur(x.loan.bal)+'</span><span>Dein Zins jetzt</span><span>'+pc(x.loan.rate)+'</span><span>Neu (10 Jahre fest) ca.</span><span class="'+(c.rate<x.loan.rate?'pos':'neg')+'">'+pc(c.rate)+'</span><span>Vorfälligkeitsentschädigung</span><span class="'+(fee>0.5?'neg':'pos')+'">'+(fee>0.5?eur(fee):'keine (nach 10 Jahren frei)')+'</span></div>'+(c.rate>=x.loan.rate?'<p class="dn"><b>Achtung:</b> Neu wäre es gerade nicht günstiger.</p>':'')+'<p class="derr" id="derr"></p>',
+      [{t:'Abbrechen'},{t:'Umschulden',pri:true,f:()=>{const e=propUmschuld(S,x.uid);if(e){derr(e);return false;}toast('Wähle jetzt die neue Finanzierung.');commit();setTimeout(()=>openZb(x.uid),50);}}]);}
   if(a==='zbopen')return openZb(Number(id));
   if(a==='zbkd'){const x=S.props.find(o=>o.uid===Number(id));if(!x)return;const c=anschlussCalc(S,x,10,x.loan.st,0);return dlg('Kredit kündigen?','<p class="dn">Nach 10 Jahren darfst du einen Immobilienkredit mit 6 Monaten Frist kündigen, ohne Vorfälligkeitsentschädigung (§ 489 BGB). Danach wählst du eine neue Finanzierung.</p><div class="kv"><span>Dein Zins jetzt</span><span>'+pc(x.loan.rate)+'</span><span>Neu (10 Jahre fest) ca.</span><span class="'+(c.rate<x.loan.rate?'pos':'neg')+'">'+pc(c.rate)+'</span><span>Wirksam am</span><span>'+dateOf(S.day+180).txt+'</span></div>'+(c.rate>=x.loan.rate?'<p class="dn"><b>Achtung:</b> Neu wäre es gerade nicht günstiger.</p>':''),[{t:'Abbrechen'},{t:'Kündigen',pri:true,f:()=>{const e=propKuend(S,x.uid);if(e)toast(e);else toast('Gekündigt.');commit();}}]);}
   if(a==='retire'){const p=pendingPrestige(S);return dlg('Ruhestand antreten?','<p class="dn">Alles wird zurückgesetzt: Geld, Anlagen, Immobilien, Betriebe, Verbesserungen. Du erhältst '+p+' Punkte: pro Punkt +5.000 € Startgeld und +5 % Gehalt, dauerhaft. Die Schwierigkeit bleibt.</p>',
