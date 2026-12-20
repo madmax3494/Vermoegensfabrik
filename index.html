@@ -309,7 +309,7 @@ button.chip:hover{background:var(--accent-soft);color:var(--accent)}
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#f3f5f9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b1020" media="(prefers-color-scheme: dark)">
-<script>window.__web="140";</script>
+<script>window.__web="144";</script>
 </head>
 <body>
 <div class="wrap">
@@ -826,11 +826,48 @@ function mName(m){return m.brand==='Limitierte Editionen'?m.name:m.brand+' '+m.n
 let COLL=null;
 function resid(m,age){if(m.inv){const g=COLL&&COLL[m.id]!=null?COLL[m.id]:0;return Math.min(6,Math.max(0.35,Math.exp(g*age)));}return Math.max(m.floor,Math.exp(m.dep*age));}
 function rollColl(S,rnd){S.coll=S.coll||{};MODELS.forEach(m=>{if(m.inv&&S.coll[m.id]==null)S.coll[m.id]=rnd()<0.55?0.04+rnd()*0.12:-(0.03+rnd()*0.07);});COLL=S.coll;}
-function sachMarket(S,it){const m=MBY[it.mid];return newPrice(S,m)*resid(m,it.a0+(S.day-it.day)/360);}
+function sachMarket(S,it){const m=MBY[it.mid],age=it.a0+(S.day-it.day)/360;return newPrice(S,m)*resid(m,age)*cfgF(it,age);}
 function sachValue(S,it){return it.lease?0:sachMarket(S,it);}
-function leaseMaxDown(S,m){const P=newPrice(S,m),R=P*resid(m,3)*0.97;return Math.max(0,Math.min(0.3*P,(P-R)*0.95));}
-function leaseCalc(S,m,down){
-  const P=newPrice(S,m),R=P*resid(m,3)*0.97,i=Math.max(1,S.leit)+2.5,n=36,D=Math.max(0,Math.min(down||0,leaseMaxDown(S,m))),F=P-D;
+/* ---------- Auto-Konfigurator (V144) ----------
+   Neuwagen (Kategorie auto, Zustand neu, nicht Klassiker/Limitierte Edition) lassen sich konfigurieren: Ausstattungslinie, Motor bzw. Batterie,
+   Lack, Felgen, Pakete. Preise als Anteil vom Grundpreis (mit Mindestbetrag), wie in echten Preislisten ungefähr üblich.
+   Gespeichert am Fahrzeug: it.cfg (Auswahl), it.cx = {a: Aufpreis / Grundpreis, b: davon nach 2 Jahren noch im Wert, s: Status}.
+   Wert: Grundwert × (1 + a − (a−b) × min(1, Alter/2)), Ausstattung verliert also schneller an Wert als das Auto selbst. */
+const CFG_LINE=[{id:'b',p:0,k:1,s:0},{id:'k',p:0.07,k:0.6,s:0},{id:'s',p:0.12,k:0.6,s:1}];
+const CFG_LN={'Volkswagen':['Life','Style','R-Line'],'BMW':['Basis','Sport Line','M Sportpaket'],'Mercedes-Benz':['Progressive','Avantgarde','AMG Line'],'Audi':['Basis','advanced','S line'],'Skoda':['Selection','Style','Sportline'],'Cupra / Seat':['Style','Xcellence','FR'],'Ford':['Titanium','Vignale','ST-Line'],'Opel':['Edition','Elegance','GS'],'Hyundai':['Select','Trend','N Line'],'Kia':['Vision','Spirit','GT-Line'],'Volvo':['Core','Plus','Ultra'],'Mini':['Essential','Classic','JCW Trim'],'Porsche':['Basis','Sport Design','Exclusive Manufaktur'],'Tesla':['Standard','Premium-Interieur','Performance-Optik']};
+const CFG_MOT={v:[{id:'b',n:'Basismotor',p:0,k:1,s:0},{id:'m',n:'Stärkerer Motor',p:0.1,k:0.85,s:0},{id:'t',n:'Topmotor',p:0.22,k:0.8,s:1}],
+  e:[{id:'b',n:'Standard-Batterie',p:0,k:1,s:0},{id:'m',n:'Große Batterie (mehr Reichweite)',p:0.1,k:0.8,s:0},{id:'t',n:'Große Batterie mit Allrad',p:0.18,k:0.75,s:1}]};
+const CFG_COL=[{id:'u',n:'Uni-Lack',p:0,k:1},{id:'m',n:'Metallic-Lack',p:0.02,min:750,k:0.5},{id:'s',n:'Sonderlackierung',p:0.05,min:2500,k:0.3,s:1}];
+const CFG_RIM=[{id:'s',n:'Serienräder',p:0,k:1},{id:'m',n:'Alufelgen 18–19 Zoll',p:0.015,min:600,k:0.4},{id:'l',n:'Alufelgen 20–21 Zoll',p:0.03,min:1300,k:0.35}];
+const CFG_PAK=[{id:'as',n:'Assistenzpaket (Abstandstempomat, Spurhalter)',p:0.04,min:1200,k:0.6},{id:'ko',n:'Komfortpaket (Sitzheizung, schlüssellos)',p:0.03,min:900,k:0.5},
+  {id:'nv',n:'Navigation und großes Display',p:0.025,min:800,k:0.45},{id:'so',n:'Soundsystem',p:0.02,min:650,k:0.35},{id:'pa',n:'Panoramadach',p:0.03,min:1100,k:0.5},
+  {id:'li',n:'Matrix-LED-Licht',p:0.025,min:900,k:0.5},{id:'hu',n:'Head-up-Display',p:0.02,min:700,k:0.4},{id:'ah',n:'Anhängerkupplung',p:0.02,min:850,k:0.7},
+  {id:'wi',n:'Winterpaket (Lenkradheizung, Standheizung)',p:0.015,min:500,k:0.45},{id:'wp',n:'Wärmepumpe',p:0.02,min:900,k:0.6,ev:1}];
+function cfgOk(m){return !!m&&m.cat==='auto'&&!m.inv&&m.brand!=='Klassiker'&&m.ages.includes(0);}
+function cfgEv(m){return /\bID\.|e-tron|\bEQ|Tesla|Electric|Elektro|\bSE\b|Aceman|\bEV\d|Ioniq|Born|Enyaq|Taycan|\biX|Neue Klasse|\bi[3-7]\b|Mach-E|EX30|EX90|Tavascan|Polestar/.test(m.brand+' '+m.name);}
+function cfgFixMot(m){return m.ix==='ix_sport'||/GTI|\bR\b|\bRS|\bM\d|AMG|Performance|Turbo|John Cooper|\bN\b|\bGT\b|\bST\b|Plaid/.test(m.name);}
+function cfgLineN(m,i){return (CFG_LN[m.brand]||['Basis','Komfort','Sport'])[i];}
+function cfgMots(m){return cfgFixMot(m)?[{id:'b',n:'Motor dieser Version',p:0,k:1,s:0}]:CFG_MOT[cfgEv(m)?'e':'v'];}
+function cfgPaks(m){const e=cfgEv(m);return CFG_PAK.filter(o=>!o.ev||e);}
+function cfgNorm(m,c){c=c&&typeof c==='object'?c:{};const one=(L,v)=>L.some(o=>o.id===v)?v:L[0].id;
+  return {l:one(CFG_LINE,c.l),mo:one(cfgMots(m),c.mo),c:one(CFG_COL,c.c),r:one(CFG_RIM,c.r),x:Array.isArray(c.x)?cfgPaks(m).filter(o=>c.x.includes(o.id)).map(o=>o.id):[]};}
+function cfgCalc(S,m,c){
+  c=cfgNorm(m,c);const base=newPrice(S,m),its=[],add=(grp,o,n)=>{const v=o.p?Math.max(o.p*base,cfgMin(S,m,o,base)):0;its.push({grp,n,v,k:o.k,s:o.s||0});};
+  const li=CFG_LINE.findIndex(o=>o.id===c.l);add('Linie',CFG_LINE[li],cfgLineN(m,li));
+  {const o=cfgMots(m).find(o=>o.id===c.mo);add(cfgEv(m)?'Batterie':'Motor',o,o.n);}
+  {const o=CFG_COL.find(o=>o.id===c.c);add('Lack',o,o.n);}{const o=CFG_RIM.find(o=>o.id===c.r);add('Räder',o,o.n);}
+  c.x.forEach(id=>{const o=CFG_PAK.find(q=>q.id===id);add('Paket',o,o.n);});
+  const ex=its.reduce((t,i)=>t+i.v,0),keep=its.reduce((t,i)=>t+i.v*i.k,0),s=Math.min(3,its.reduce((t,i)=>t+i.s,0)+(c.x.length>=5?1:0));
+  return {cfg:c,base,ex,total:base+ex,items:its,cx:{a:ex/base,b:keep/base,s}};
+}
+function cfgMin(S,m,o,base){return (o.min||0)*S.prices[m.ix].p/100*Math.min(1,base/(25000*S.prices[m.ix].p/100));}
+function cfgF(it,age){const x=it&&it.cx;if(!x)return 1;return 1+x.a-(x.a-x.b)*Math.min(1,Math.max(0,age)/2);}
+function cfgPrice(S,m,a0,c){return a0===0&&c&&cfgOk(m)?cfgCalc(S,m,c):null;}
+function cfgTxt(m,it){if(!it.cfg)return '';const c=cfgNorm(m,it.cfg),li=CFG_LINE.findIndex(o=>o.id===c.l),mo=cfgMots(m).find(o=>o.id===c.mo),co=CFG_COL.find(o=>o.id===c.c),r=CFG_RIM.find(o=>o.id===c.r);
+  return [cfgLineN(m,li),mo.p?mo.n:'',co.p?co.n:'',r.p?r.n:''].concat(c.x.map(id=>CFG_PAK.find(o=>o.id===id).n.replace(/ \(.*\)$/,''))).filter(Boolean).join(', ');}
+function leaseMaxDown(S,m,cfg){const C=cfgPrice(S,m,0,cfg),P=C?C.total:newPrice(S,m),R=newPrice(S,m)*resid(m,3)*(C?cfgF(C,3):1)*0.97;return Math.max(0,Math.min(0.3*P,(P-R)*0.95));}
+function leaseCalc(S,m,down,cfg){
+  const C=cfgPrice(S,m,0,cfg),P=C?C.total:newPrice(S,m),R=newPrice(S,m)*resid(m,3)*(C?cfgF(C,3):1)*0.97,i=Math.max(1,S.leit)+2.5,n=36,D=Math.max(0,Math.min(down||0,leaseMaxDown(S,m,cfg))),F=P-D;
   return {P,R,n,i,D,rate:(F-R)/n+(F+R)/2*i/1200};
 }
 function leaseTotal(S){let t=0;S.sach.forEach(it=>{if(it.lease&&it.lease.due==null)t+=it.lease.rate;});return t;}
@@ -1851,7 +1888,7 @@ function jobApply(S,id,rnd,intern,emp){
     logMsg(S,'Interner Wechsel: '+j.n+' bei '+EMPS[emp].n+'. Deine Zugehörigkeit bleibt, keine Probezeit.');return {ok:true,msg:'Zusage! Intern: '+j.n+'.'};}
   if(!S.unemp)bindPay(S);
   const e=emp&&EMPS[emp]&&EMPS[emp].jobs.includes(id)?emp:empDef(id),net=extNet(S,j,e),same=!S.unemp&&!S.self&&S.job.id===id;if(S.self){S.self=null;logMsg(S,'Du beendest die Selbstständigkeit und gehst in eine Anstellung.');}
-  S.job={id,since:S.day,t0:S.day,emp:e,mul:net/j.net};S.unemp=null;logMsg(S,(same?'Arbeitgeber gewechselt: ':'Neuer Job: ')+j.n+' bei einem neuen Arbeitgeber ('+EMPS[e].n+').');return {ok:true,msg:'Zusage! '+(same?'Neuer Arbeitgeber: '+EMPS[e].n:'Neuer Job: '+j.n)+'.'};
+  S.job={id,since:S.day,t0:S.day,emp:e,mul:net/j.net};S.unemp=null;azEnd(S);logMsg(S,(same?'Arbeitgeber gewechselt: ':'Neuer Job: ')+j.n+' bei einem neuen Arbeitgeber ('+EMPS[e].n+').');return {ok:true,msg:'Zusage! '+(same?'Neuer Arbeitgeber: '+EMPS[e].n:'Neuer Job: '+j.n)+'.'};
 }
 /* ---------- Fortbildung: Gehaltsplus, Kostenübernahme durch den Arbeitgeber, Rückzahlungsklausel ---------- */
 const EMP_FB={kilab:0.75,oed:1,industrie:1,bank:1,klinik:0.8,it:0.75,beratung:0.75,airline:0.75,technik:0.5,logistik:0.5,sozial:0.5,kanzlei:0.5,medien:0.25,handel:0.25,immo:0.25,handwerk:0.25,praxis:0.25,gastro:0,edu:0};
@@ -1891,7 +1928,7 @@ function eduFee(S){const id=S.study.id,q=QBY[id];if(id==='ausb')return 0;if(EDU_
 function eduInit(S,to){const pl=eduPlan(JBY[to]);if(!pl)return;S.study={id:pl.seq[0],left:eduM(pl.seq[0]),edu:1,to,chain:pl.seq.slice(1)};
   S.job={id:pl.kind,since:0,t0:0,emp:pl.kind==='azubi'?empDef(to):'edu',mul:1};S.startJob=pl.kind;S.exp=0;}
 function eduHire(S,to){const j=JBY[to],e=empDef(to),keep=S.job.id==='azubi'&&S.job.emp===e&&!S.unemp;
-  S.job={id:to,since:S.day,t0:keep?jobT0(S):S.day,emp:e,mul:1};S.unemp=null;
+  S.job={id:to,since:S.day,t0:keep?jobT0(S):S.day,emp:e,mul:1};S.unemp=null;azEnd(S);
   logMsg(S,'Abschluss geschafft! Du startest als '+j.n+' ('+EMPS[e].n+(keep?', dein Ausbildungsbetrieb übernimmt dich':'')+').');}
 function eduRest(S){if(!S.study||!S.study.edu)return 0;return S.study.left+(S.study.chain||[]).reduce((t,id)=>t+eduM(id),0);}
 
@@ -2005,7 +2042,7 @@ function gMonth(S,rnd){
   if(was>=25&&S.joy<25)logMsg(S,'Deine Lebensfreude ist niedrig. Gönn dir etwas im Reiter Genuss, sonst sinkt die Erholung schneller.');
 }
 
-function incomeNow(S){return (S.retired?S.rpts*40.8*0.88*S.inf:gehaltNow(S))+partnerInc(S);}
+function incomeNow(S){return (S.retired?grvMonth(S):gehaltNow(S))+partnerInc(S);}
 function dispoLimit(S){return Math.max(2500,3*incomeNow(S));}
 function liquidate(S){
   const log=[];const start=S.cash;
@@ -2153,7 +2190,7 @@ function selfRamp(S){const m=selfMon(S);return m<6?0.5+0.0833*m:1;}
 function selfNet(S){return 1200*SELF_F*freeF(S)*selfRamp(S)*fiOwnF(S);}
 function netBase(S){return S.self?selfNet(S):jobNet(S);}
 function selfCan(S){if(S.retired)return 'Du bist in Rente.';if(S.study&&S.study.edu)return 'Erst die Ausbildung oder das Studium abschließen.';if(S.self)return 'Du bist schon selbstständig.';if(S.exp<SELF_EXP)return 'Dafür brauchst du '+SELF_EXP/12+' Jahre Berufserfahrung.';return null;}
-function selfStart(S){const e=selfCan(S);if(e)return e;if(!S.unemp)bindPay(S);S.self={since:S.day,f:1};S.unemp=null;if(S.side==='free')S.side=null;
+function selfStart(S){const e=selfCan(S);if(e)return e;if(!S.unemp)bindPay(S);S.self={since:S.day,f:1};S.unemp=null;azEnd(S);if(S.side==='free')S.side=null;
   logMsg(S,'Du bist jetzt selbstständig im Bereich '+JBY[S.job.id].f+'. Die ersten sechs Monate hast du noch weniger Aufträge.');return null;}
 function selfStop(S){if(!S.self)return 'Du bist nicht selbstständig.';if(fiLead(S))return 'Du leitest deine Firma. Setze erst einen Geschäftsführer ein oder verkaufe sie.';S.self=null;S.unemp={since:S.day};S.applyAt=Math.min(S.applyAt||0,S.day);logMsg(S,'Du hast die Selbstständigkeit aufgegeben. Bewirb dich im Stellenmarkt auf eine neue Stelle.');return null;}
 /* ---------- Eigene Firma (Aufgabe 8b-8d): Mitarbeiter bringen Umsatz über ihre Kosten hinaus, Gewinn schwankt.
@@ -2237,7 +2274,7 @@ function fiFound(S,n,kredit){
   if(!FI_TEAM.includes(n))return 'Teamgröße nicht möglich.';const c=fiFoundCalc(S,n,kredit);if(c.own>S.cash+1e-6)return 'Du brauchst '+Math.round(c.own)+' € eigenes Geld.';
   S.cash-=c.cost;addL(S,'Firma: GmbH-Gründung',-FI_GMBH*S.inf);addL(S,'Firma: Stammkapital',-FI_CAP*S.inf);addL(S,'Firma: Ausstattung',-FI_EQ*n*S.inf);
   if(c.loan){S.cash+=c.loan;addL(S,'Gründerkredit (Auszahlung)',c.loan);S.loans.push({uid:S.uid++,bank:'Gründerkredit (KfW)',bal:c.loan,rate:c.rate,pay:c.pay,left:120,n:120,start:S.day});}
-  if(!S.self){if(!S.unemp)bindPay(S);S.self={since:S.day,f:1};S.unemp=null;if(S.side==='free')S.side=null;}
+  if(!S.self){if(!S.unemp)bindPay(S);S.self={since:S.day,f:1};S.unemp=null;azEnd(S);if(S.side==='free')S.side=null;}
   S.firm=fiNew(S,{gmbh:true,cap:FI_CAP*S.inf,emp:n,hires:Array(n).fill(S.day)});
   logMsg(S,'Firma gegründet: GmbH mit '+n+' Mitarbeitern im Bereich '+JBY[S.job.id].f+'.'+(c.loan?' Gründerkredit: '+Math.round(c.loan)+' € über 10 Jahre.':''));return null;}
 function fiGfOk(S){const F=S.firm;if(!F)return 'Du hast keine Firma.';if(!F.gmbh)return 'Einen Geschäftsführer gibt es nur in einer GmbH.';if(F.emp<3)return 'Dafür braucht die Firma mindestens 3 Mitarbeiter.';return null;}
@@ -2409,7 +2446,7 @@ function reserveMonths(S){
   const sp=spendM(S);return sp>0?liq/sp:0;
 }
 function jobLoss(S,why){
-  bindDrop(S);S.unemp={since:S.day};S.applyAt=Math.min(S.applyAt||0,S.day);
+  bindDrop(S);if(S.az){if(S.az.sab)azPayout(S,'Kündigung');S.az.pct=100;}S.unemp={since:S.day};S.applyAt=Math.min(S.applyAt||0,S.day);
   logMsg(S,why+' Du bekommst ein Jahr lang Arbeitslosengeld (60 % vom Netto), danach nur noch 30 %. Bewirb dich auf eine neue Stelle.');
 }
 /* ---------- Personalagentur: Monatsgebühr + Erfolgshonorar, schlägt alle 2-4 Monate eine bessere Stelle vor ---------- */
@@ -2497,7 +2534,7 @@ function decPick(S,rnd,k){
   let msg='';
   if(d.type==='agen'){
     if(k==='go'){const x=d.data,j=JBY[x.id];if(!j)return {ok:false,msg:'Stelle unbekannt.'};if(fiLead(S))return {ok:false,msg:'Du leitest deine Firma. Setze erst einen Geschäftsführer ein oder verkaufe sie.'};const same=!S.unemp&&!S.self&&S.job.id===x.id;
-            if(!S.unemp)bindPay(S);S.job={id:x.id,since:S.day,t0:S.day,emp:x.e,mul:x.mul};S.unemp=null;S.self=null;decM(S,'Personalagentur (Erfolgshonorar)',-x.fee);
+            if(!S.unemp)bindPay(S);S.job={id:x.id,since:S.day,t0:S.day,emp:x.e,mul:x.mul};S.unemp=null;azEnd(S);S.self=null;decM(S,'Personalagentur (Erfolgshonorar)',-x.fee);
       msg=(same?'Arbeitgeber gewechselt über die Agentur: ':'Neuer Job über die Agentur: ')+j.n+' bei '+EMPS[x.e].n+'. Erfolgshonorar: '+x.fee+' €.';}
     else msg='Du lehnst den Vorschlag der Agentur ab. Sie sucht weiter.';
   }else if(d.type==='jobo'){
@@ -2640,8 +2677,59 @@ function vblBeamt(S){return !S.retired&&!S.self&&!S.unemp&&!!S.job&&empOf(S)==='
 function vblGross(S){return Math.max(0,gehaltNow(S))/0.72;}
 function vblMonth(S,money){if(!vblOn(S))return;const g=vblGross(S),an=g*VBL_AN;money('Zusatzversorgung VBL (Eigenanteil)',-an);S.vbl.pts+=g/1000*vblAF(ageOf(S))/12;S.vbl.an+=an;S.vbl.ag+=g*VBL_AG;}
 function vblRente(S){return S.vbl.pts*VBL_MB;}
+/* ---------- Arbeitszeit (V142) ----------
+   S.az = {pct (Teilzeit 50–100 %), sab (Sabbatical-Modell: sp Monate ansparen, d Monate frei, f = sp/(sp+d) vom Gehalt über die ganze Zeit, bank = angespartes Netto)}.
+   Privatier: S.unemp={since,priv:true} (kein Arbeitslosengeld, freiwillige Krankenversicherung). Alles, was bei !S.unemp läuft (Jobangebote, Prämien, Kündigung), ruht damit von selbst.
+   Frührente ab AZ_FRUEH mit 0,3 % Abschlag je Monat vor 67 (S.rAbs, dauerhaft). Vom Vermögen leben: azFire (4-%-Regel, in heutigem Geld). */
+const AZ_PCT=[100,90,80,70,60,50],AZ_SAB=[3,6,12],AZ_SPAR=[12,24,36,48],AZ_FRUEH=63,AZ_ABS=0.003,AZ_KV=260,AZ_ENTN=0.04,AZ_REAL=0.03;
+function azNorm(a){a=a&&typeof a==='object'?a:{};a.pct=AZ_PCT.includes(a.pct)?a.pct:100;a.sab=a.sab&&a.sab.d>0&&isFinite(a.sab.f)?a.sab:null;if(a.sab)a.sab.bank=+a.sab.bank||0;return a;}
+function azPriv(S){return !!(S.unemp&&S.unemp.priv);}
+function azWhy(S){if(S.retired)return 'Du bist in Rente.';if(S.unemp)return azPriv(S)?'Du arbeitest gerade nicht.':'Du hast gerade keine Stelle.';if(S.self)return 'Als Selbstständiger bestimmst du deine Arbeitszeit selbst.';if(JBY[S.job.id].edu||(S.study&&S.study.edu))return 'Erst die Ausbildung oder das Studium abschließen.';return null;}
+function azF(S){const a=S.az;if(!a||S.self||S.unemp||S.retired)return 1;return a.pct/100*(a.sab?a.sab.f:1);}
+function azFree(S){const b=S.az&&S.az.sab;return !!b&&!S.unemp&&b.m>=b.sp;}
+function azSet(S,pct){const e=azWhy(S);if(e)return e;if(!AZ_PCT.includes(pct))return 'Unbekannte Arbeitszeit.';if(S.az.sab)return 'Während eines Sabbaticals bleibt die Arbeitszeit, wie sie ist.';if(S.day-jobT0(S)<180&&pct<S.az.pct)return 'Teilzeit kannst du erst nach 6 Monaten im Betrieb beantragen.';S.az.pct=pct;logMsg(S,pct===100?'Du arbeitest wieder Vollzeit.':'Du arbeitest jetzt '+pct+' % (Teilzeit).');return null;}
+function azSab(S,d,sp){const e=azWhy(S);if(e)return e;if(!AZ_SAB.includes(d)||!AZ_SPAR.includes(sp))return 'Unbekannte Dauer.';if(S.az.sab)return 'Du hast schon ein Sabbatical vereinbart.';if(S.day-jobT0(S)<360)return 'Ein Sabbatical gibt es erst nach einem Jahr im Betrieb.';
+  S.az.sab={d,sp,m:0,f:sp/(sp+d),bank:0};logMsg(S,'Sabbatical vereinbart: '+sp+' Monate ansparen, dann '+d+' Monate frei. Bis dahin bekommst du '+Math.round(sp/(sp+d)*100)+' % deines Gehalts.');return null;}
+function azSabStop(S){const b=S.az&&S.az.sab;if(!b)return 'Kein Sabbatical vereinbart.';if(azFree(S))return 'Deine freie Zeit läuft schon.';azPayout(S,'Sabbatical abgebrochen');return null;}
+function azPayout(S,why){const b=S.az.sab;S.az.sab=null;if(b&&b.bank>0.5){S.cash+=b.bank;addL(S,'Sabbatical: Auszahlung Zeitkonto',b.bank);logMsg(S,why+': Dein angespartes Zeitkonto ('+Math.round(b.bank)+' €) wird ausgezahlt.');}}
+function azEnd(S){if(!S.az)return;if(S.az.sab)azPayout(S,'Neue Stelle');S.az.pct=100;}
+function azQuit(S){if(S.retired)return 'Du bist schon in Rente.';if(azPriv(S))return 'Du arbeitest schon nicht mehr.';if(S.self)return 'Beende zuerst die Selbstständigkeit.';if(S.study&&S.study.edu)return 'Erst die Ausbildung oder das Studium abschließen.';if(fiLead(S))return 'Du leitest deine Firma. Setze erst einen Geschäftsführer ein oder verkaufe sie.';
+  if(S.az.sab)azPayout(S,'Kündigung');if(!S.unemp)bindPay(S);S.unemp={since:S.day,priv:true};S.az.pct=100;S.applyAt=Math.min(S.applyAt||0,S.day);logMsg(S,'Du hast gekündigt und lebst jetzt von deinem Vermögen (Privatier). Du kannst dich jederzeit wieder bewerben.');return null;}
+function azKv(S){return lv(S).tax>0?AZ_KV*S.inf:0;}
+function azRetWhy(S){if(S.retired)return 'Du bist schon in Rente.';const a=ageOf(S);if(a<AZ_FRUEH)return 'Die Rente kannst du frühestens mit '+AZ_FRUEH+' beantragen (noch '+Math.ceil((AZ_FRUEH-a)*12)+' Monate).';if(fiLead(S))return 'Du leitest deine Firma. Setze erst einen Geschäftsführer ein oder verkaufe sie.';return null;}
+function azAbs(S){return Math.max(0,Math.min(0.144,Math.ceil((RETAGE-ageOf(S))*12-1e-9)*AZ_ABS));}
+function azRetire(S){const e=azRetWhy(S);if(e)return e;S.rAbs=azAbs(S);retStart(S);return null;}
+function retStart(S){if(S.az&&S.az.sab)azPayout(S,'Rentenbeginn');S.retired=true;S.study=null;S.self=null;S.unemp=null;{const v=S.vor.avd,gf=(AVDK[v.k]||AVDK.std).g,min=gf*(v.ein+v.zul);if(gf>0&&v.bal<min){logMsg(S,'Garantie im Altersvorsorgedepot greift: Aufstockung um '+Math.round(min-v.bal)+' €.');v.bal=min;}}
+  logMsg(S,'Rentenbeginn! Ab jetzt bekommst du Rente statt Gehalt.'+(S.rAbs>0?' Abschlag für den früheren Start: '+(Math.round(S.rAbs*1000)/10).toString().replace('.',',')+' % auf deine gesetzliche Rente, ein Leben lang.':''));S.lifePop=true;}
+function grvMonth(S){return S.rpts*40.8*0.88*S.inf*(1-(S.rAbs||0));}
+function azMonth(S,money){
+  if(azPriv(S)&&azKv(S))money('Krankenversicherung (freiwillig)',-azKv(S));
+  if(S.retired||S.unemp||S.self)return;const a=S.az,b=a.sab;
+  if(a.pct<100)S.rest=Math.min(100,S.rest+(100-a.pct)/20);
+  if(b){if(b.m<b.sp){b.bank+=gehaltNow(S)/b.f*(1-b.f);}else{b.bank=Math.max(0,b.bank-gehaltNow(S));S.rest=100;S.joy=Math.min(100,S.joy+1.5);}
+    b.m++;if(b.m===b.sp)logMsg(S,'Dein Sabbatical beginnt: '+b.d+' Monate frei, das Gehalt läuft weiter.');
+    if(b.m>=b.sp+b.d){S.az.sab=null;S.mem=(S.mem||0)+1;logMsg(S,'Dein Sabbatical ist vorbei. Du arbeitest wieder wie vorher.');}}
+}
+// Vom Vermögen leben: Ausgaben, passive Einnahmen, 4-%-Regel, Jahre bis dahin (in heutigem Geld, 3 % reale Rendite)
+function azFire(S){
+  const p=parts(S),led=(S.led&&S.led.last)||{},own=ownProp(S);
+  let ins=0;for(const d of INS)if(S.ins[d.id])ins+=insCost(S,d);
+  const ownC=own?maintYear(S,own)/12+(own.loan?own.loan.pay:0):0,kv=S.retired?0:AZ_KV*S.inf*(lv(S).tax>0?1:0);
+  const need=spendM(S)+ins+ownC+kv;
+  let rent=0,ownV=own?propValue(own,S):0,ownD=own&&own.loan?own.loan.bal:0;
+  S.props.forEach(x=>{if(x.own||x.iv)return;rent+=(x.vac>0||x.bau?0:rentNow(x,S))+(x.pacht&&x.pacht.r&&x.pacht.end>S.day?x.pacht.r:0)+landInc(S,x)-maintYear(S,x)/12-(x.loan?x.loan.pay:0);});
+  let biz=0;for(const k in led)if(k==='Betriebe'||(k.indexOf('Firma:')===0&&k!=='Firma: dein Geschäftsführergehalt'))biz+=led[k];
+  const liq=Math.max(0,p.cash+p.bank+p.sec+p.gold-Math.max(0,p.debt-ownD-S.props.reduce((t,x)=>t+(!x.own&&x.loan?x.loan.bal:0),0)));
+  const rente=S.retired?renteMonth0(S):0,part=partnerInc(S),passive=Math.max(0,rent+biz+rente+part);
+  const gap=Math.max(0,need-passive),target=gap*12/AZ_ENTN,draw=liq*AZ_ENTN/12,cover=need>0?(passive+draw)/need:1;
+  const save=S.retired?0:Math.max(0,gehaltNow(S)+passive-need);
+  let yrs=0;if(liq<target){if(save<=0)yrs=null;else{let v=liq;while(v<target&&yrs<60){v=v*(1+AZ_REAL)+save*12;yrs++;}if(v<target)yrs=null;}}
+  const gr=S.retired?0:grvMonth(S)*Math.max(0.856,1-azAbs(S)),need67=Math.max(0,need-kv-rent-biz-part-gr),t67=need67*12/AZ_ENTN;
+  return {need,ins,ownC,kv,rent,biz,rente,part,passive,liq,gap,target,draw,cover,save,yrs,age:yrs==null?null:ageOf(S)+yrs,grv:gr,t67,ownV};
+}
+function renteMonth0(S){let r=grvMonth(S)+vblRente(S);for(const k of VK)r+=S.vor[k].bal*0.005;return r;}
 function renteMonth(S){
-  let r=S.rpts*40.8*0.88*S.inf+vblRente(S);
+  let r=grvMonth(S)+vblRente(S);
   for(const k of VK){const v=S.vor[k],p=v.bal*0.005;v.bal-=p;r+=p;}return r;
 }
 
@@ -2666,7 +2754,7 @@ function rankOf(S){const st=statusOf(S);let r=0;RANKS.forEach((x,i)=>{if(st>=x[0
 function baseNet(S){return netBase(S)*lv(S).gehalt/3200*S.raise*(1+0.05*S.P)*(1+0.02*rankOf(S));}
 function gehaltNow(S){
   if(S.retired)return 0;
-  if(S.unemp)return baseNet(S)*((S.day-S.unemp.since)/30<12?0.6:0.3);
+  if(S.unemp)return S.unemp.priv?0:baseNet(S)*((S.day-S.unemp.since)/30<12?0.6:0.3);
   const L=lv(S);let m=1;
   if(S.study&&!S.study.edu){const q=QBY[S.study.id];m*=q.ft?0.4:(q.m>12?0.85:1);}
   if(S.rest<30)m*=0.9;else if(S.rest>=80)m*=1.03;
@@ -2674,6 +2762,7 @@ function gehaltNow(S){
   m*=qPlus(S);
   if(S.sick>0)m*=0.6;
   if(S.long>0)m=0.3;
+  if(!S.self)m*=azF(S);
   return netBase(S)*L.gehalt/3200*S.raise*m*(1+0.05*S.P)*(1+0.02*rankOf(S))+(S.self?fiOwnPay(S):0);
 }
 function parts(S){
@@ -2689,7 +2778,7 @@ function parts(S){
 function netWorth(S){return parts(S).nw;}
 function statusOf(S){
   let s=0;
-  S.sach.forEach(it=>{s+=MBY[it.mid].status*(it.lease?0.7:1);});s=Math.round(s);
+  S.sach.forEach(it=>{s+=(MBY[it.mid].status+(it.cx&&it.cx.s||0))*(it.lease?0.7:1);});s=Math.round(s);
   S.props.forEach(x=>{const b=propStatus(x);s+=x.own?b:Math.round(b*0.3);});
   BIZ.forEach(b=>{s+=Math.min(10,S.biz[b.id]||0)*2;});
   s+=(S.retired?0:JBY[S.job.id].s)+(S.partner?4:0);if(!ownProp(S))s+=HBY[S.home].s;
@@ -2720,13 +2809,98 @@ function fillOffers(S,rnd){
   }
 }
 
+/* ---------- Zwangsversteigerungen (V141) ----------
+   S.zv.list: Termine beim Amtsgericht {id,x (Objekt wie im Marktplatz),vw (Verkehrswert laut Gutachten),nr (1./2. Termin),term (Tag),occ,dq,rep,bid}.
+   Verdeckt bis zum Zuschlag: dq = Abweichung des echten Zustands (Wert x.q), rep = Sanierungsstau als Anteil vom Wert, occ = wer noch drin wohnt.
+   Regeln wie in echt (vereinfacht): 1. Termin Gebote unter 50 % ungültig, unter 70 % verweigert die Bank meist den Zuschlag (7/10-Grenze),
+   danach 2. Termin ohne Grenzen. Sicherheitsleistung 10 % des Verkehrswerts. Kein Makler, keine Notarkosten: Nebenkosten 70 % der normalen.
+   Reicht das Geld am Termin nicht oder finanziert die Bank nicht, verfällt die Sicherheit. */
+const ZV_T=['whg','haus','reihenhaus','dhh','bungalow','mfh','wgh','mikro','laden','buero'],ZV_N=5,ZV_SICH=0.1;
+const ZV_OCC={alt:'Laut Gutachten bewohnt vom bisherigen Eigentümer',mieter:'Laut Gutachten vermietet, der Mietvertrag läuft weiter',leer:'Laut Gutachten leer stehend'};
+function zvRegs(){return Object.keys(REG).filter(k=>!REG[k].foreign&&REGROUPS.indexOf(REG[k].group)<3&&ZV_T.some(t=>REG[k].t[t]));}
+function zvGen(S,rnd){
+  const regs=zvRegs();if(!regs.length)return null;
+  for(let i=0;i<40;i++){
+    const x=genListing(S,rnd,pick(regs,rnd));if(!ZV_T.includes(x.type))continue;
+    const tv=propValue(x,S),step=tv>1e6?10000:1000,vw=Math.max(step,Math.round(tv*(0.94+rnd()*0.16)/step)*step);
+    const u=rnd(),occ=u<0.35?'alt':(u<0.75&&x.ml?'mieter':'leer');if(occ!=='mieter')x.ml=null;
+    x.tag=occ==='alt'?'bewohnt vom bisherigen Eigentümer':(occ==='mieter'?'vermietet':'leer stehend');x.ask=vw;
+    const dq=-0.2+rnd()*0.24,rep=rnd()<0.45?0.02+rnd()*0.1:0;
+    return {id:S.uid++,x,vw,nr:1,term:S.day+30*(1+Math.floor(rnd()*3)),occ,dq,rep,bid:null};
+  }
+  return null;
+}
+function zvNorm(z){z=z&&typeof z==='object'?z:{};z.list=Array.isArray(z.list)?z.list.filter(a=>a&&a.x&&PT[a.x.type]&&REG[a.x.lage]&&a.vw>0):[];z.res=Array.isArray(z.res)?z.res.slice(0,6):[];z.won=z.won|0;return z;}
+function zvMin(a){return Math.round(a.vw*(a.nr===1?0.5:0.1));}
+function zvCalc(S,x,price,pct){
+  const L=lv(S),R=REG[x.lage],nk=Math.round(price*L.gr*R.grM*0.7),total=price+nk;
+  const minEk=Math.max(L.minEK*total,L.gr>0.08?nk:0);
+  const ek=Math.min(total,Math.max(minEk,total*Math.max(0,Math.min(1,pct||0))));
+  const loan=total-ek,ltv=loan/Math.max(1,price),rate=loan>0?loanRate(S,ltv)+zbAdj(10,5):0,pay=loan*(rate+2)/1200;
+  return {nk,total,minEk,ek,loan,rate,pay,zb:10,st:5,sich:0};
+}
+function zvBidWhy(S,a,max,pct){
+  if(!a)return 'Diesen Termin gibt es nicht mehr.';
+  if(!(max>0))return 'Gib ein Höchstgebot ein.';
+  if(max<zvMin(a))return a.nr===1?'Im ersten Termin sind Gebote unter 50 % des Verkehrswerts ungültig (mindestens '+zvMin(a)+' €).':'Das Mindestgebot liegt bei '+zvMin(a)+' €.';
+  if(max>a.vw*1.5)return 'Mehr als das Anderthalbfache des Verkehrswerts ist nicht sinnvoll.';
+  const sich=Math.round(a.vw*ZV_SICH);if(S.cash<sich)return 'Für die Sicherheitsleistung brauchst du am Termin '+sich+' € verfügbar (10 % des Verkehrswerts).';
+  const c=zvCalc(S,a.x,max,pct);
+  if(c.ek>S.cash+1e-6)return 'Für dieses Gebot fehlt Eigenkapital: nötig '+Math.ceil(c.ek)+' €, verfügbar '+Math.floor(S.cash)+' €.';
+  if(c.loan>0&&debtService(S)+c.pay>loanCapacity(S))return 'Die Bank finanziert dieses Höchstgebot nicht: Die Rate wäre zu hoch. Bitte weniger bieten oder mehr Eigenkapital einsetzen.';
+  return null;
+}
+function zvBid(S,id,max,pct){
+  if(!S.zv)S.zv=zvNorm(null);const a=S.zv.list.find(q=>q.id===id),e=zvBidWhy(S,a,max,pct);if(e)return e;
+  a.bid={max:Math.round(max),ek:Math.max(0,Math.min(1,pct||0))};return null;
+}
+function zvDel(S,id){const a=S.zv&&S.zv.list.find(q=>q.id===id);if(!a||!a.bid)return 'Kein Gebot.';a.bid=null;return null;}
+function zvRes(S,t){S.zv.res.unshift(dateOf(S.day).txt+': '+t);S.zv.res=S.zv.res.slice(0,6);if(S._zvMe)logMsg(S,t);}// nur eigene Gebote in die Meldungen
+function zvTermin(S,a,rnd){
+  const x=a.x,nm=PT[x.type].name+' in '+x.city,mn=zvMin(a),hot=REG[x.lage].group===REGROUPS[0];S._zvMe=!!a.bid;
+  const n=Math.floor(rnd()*(hot?5:4))+(hot?2:1),others=[];
+  for(let i=0;i<n;i++){const b=a.vw*(a.nr===1?0.6+rnd()*0.45:0.45+rnd()*0.5);if(b>=mn)others.push(b);}
+  others.sort((p,q)=>q-p);const top=others[0]||0,step=Math.max(500,Math.round(a.vw*0.005/500)*500),p=a.bid?a.bid.max:0;
+  let win=null,price=0;
+  if(p>=mn&&p>top){win='me';price=Math.min(p,Math.max(mn,top?top+step:mn));}
+  else if(top>=mn){win='other';price=Math.min(top,Math.max(mn,(others[1]||0)+step,p?p+step:0));}
+  const again=()=>{a.nr=2;a.term=S.day+30*(3+Math.floor(rnd()*3));a.bid=null;return false;};
+  if(win&&a.nr===1&&price<a.vw*0.7&&rnd()<0.85){const mp=price;again();zvRes(S,nm+': Zuschlag versagt, das Meistgebot von '+eur(mp)+' lag unter 70 % des Verkehrswerts. Neuer Termin am '+dateOf(a.term).txt+' ohne Grenzen.');return false;}
+  if(!win){if(a.nr===1){again();zvRes(S,nm+': Kein gültiges Gebot. Zweiter Termin ohne Grenzen am '+dateOf(a.term).txt+'.');return false;}zvRes(S,nm+': Auch im zweiten Termin kein Gebot, das Verfahren ist eingestellt.');return true;}
+  if(win==='other'){zvRes(S,nm+': Zuschlag an einen anderen Bieter für '+eur(price)+' ('+Math.round(price/a.vw*100)+' % des Verkehrswerts)'+(p?', dein Höchstgebot war '+eur(p):'')+'.');return true;}
+  zvWin(S,a,price,rnd);return true;
+}
+function zvWin(S,a,price,rnd){
+  const x=a.x,nm=PT[x.type].name+' in '+x.city,c=zvCalc(S,x,price,a.bid.ek);
+  if(c.ek>S.cash+1e-6||(c.loan>0&&debtService(S)+c.pay>loanCapacity(S))){
+    const s=Math.round(a.vw*ZV_SICH);S.cash-=s;addL(S,'Zwangsversteigerung: Sicherheit verfallen',-s);
+    zvRes(S,nm+': Zuschlag für dich, aber das Geld reichte am Termin nicht'+(c.ek>S.cash?'':' (die Bank hat nicht finanziert)')+'. Die Sicherheitsleistung von '+eur(s)+' ist verloren.');return;}
+  S.cash-=c.ek;addL(S,'Kaufnebenkosten',-c.nk);
+  const p=Object.assign({},x,{ask:price,reiAt:S.rei[x.lage],infAt:x.infAt||S.inf,own:false,use:null,vac:0,day:S.day,basis:c.total,tag:'Zwangsversteigerung '+dateOf(S.day).y,
+    loan:c.loan>0?{bal:c.loan,rate:c.rate,pay:c.pay,zb:c.zb,st:c.st,zbEnd:S.day+c.zb*360,k0:S.day,st0:c.loan}:null});
+  const v0=propValue(p,S);p.q=Math.max(0.5,p.q*(1+a.dq));const v1=propValue(p,S);
+  if(p.loan)p.loan.l0=Math.round(c.loan/Math.max(1,v1)*1000)/1000;
+  const rep=Math.round(v1*a.rep/100)*100;if(rep>0){S.cash-=rep;addL(S,'Zwangsversteigerung: Mängel beseitigen',-rep);p.exp=(p.exp||0)+rep;}
+  let raum=0;if(a.occ==='alt'){p.vac=3+Math.floor(rnd()*6);raum=Math.round((2000+rnd()*5000)/100)*100;S.cash-=raum;addL(S,'Zwangsversteigerung: Räumung',-raum);p.exp=(p.exp||0)+raum;}
+  else if(a.occ==='leer')p.vac=1;
+  p.zvi={vw:a.vw,price,dv:Math.round(v1-v0),rep,raum,vac:p.vac};
+  S.props.push(p);S.zv.won++;
+  zvRes(S,nm+': Zuschlag für dich für '+eur(price)+' ('+Math.round(price/a.vw*100)+' % des Verkehrswerts). Nach der Übergabe: Zustand '+(a.dq>=0.005?'besser als gedacht (+':a.dq<=-0.005?'schlechter als gedacht (':'wie im Gutachten (')+eur(v1-v0).replace(/^-/,'−')+' Wert)'+(rep?', Mängel '+eur(rep):'')+(raum?', Räumung '+eur(raum)+' und '+p.vac+' Monate ohne Miete':'')+'.');
+}
+// Eigener Zufall für die Versteigerungen, damit die übrigen Zufallsfolgen des Spiels unverändert bleiben
+function zvRnd(S){let a=(Math.floor(S.day)*2654435761+(S.zv.won|0)*97+(S.resets|0)*131)|0;return function(){a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function zvMonth(S){
+  S.zv=zvNorm(S.zv);const rnd=zvRnd(S);
+  S.zv.list=S.zv.list.filter(a=>S.day<a.term||!zvTermin(S,a,rnd));delete S._zvMe;
+  let g=0;while(S.zv.list.length<ZV_N&&g++<10){const a=zvGen(S,rnd);if(a)S.zv.list.push(a);}
+}
 /* ---------- Spielstart ---------- */
 function reiInit(){const o={};for(const k in REG)o[k]=1;return o;}
 function newGame(level,P,resets,now,rnd,jobId,mul,cash0,opts){
   rnd=rnd||Math.random;const SJ=JBY[jobId]||JBY.it_sd,SM=mul||1,qs=startQuals(SJ);const L=LEVELS[level],prices={};
   ALLT.forEach(t=>{prices[t.id]={p:t.p0,hist:[t.p0]};});
   const S={v:2,level,P:P||0,resets:resets||0,day:0,cash:(cash0!=null&&cash0>=0?cash0:L.cash)+5000*(P||0),startCash:(cash0!=null&&cash0>=0?cash0:L.cash),raise:1,inf:1,infl:2,leit:2,holz:1,
-   rei:reiInit(),prices,hold:{},sach:[],promos:[],promoAcc:[],lombard:{bal:0},loans:[],ach:{},erb:{},erbR:0,fp:{},tgDa:{},binds:[],vbl:{pts:0,an:0,ag:0},ui:{c:{},o:{},sub:{},fp:true,tour:0},partner:null,plans:[],homeUp:1,dec:null,divAll:0,ly:{},pop:true,yrPop:false,sellMode:'fifo',rpts:1,vor:{bav:{bal:0,mon:0},priv:{bal:0,mon:0},avd:{bal:0,mon:0,k:'std',ein:0,zul:0,px:prices.etf.p}},vorS:{own:0,fund:0},vorH:[],retired:false,unemp:null,negAt:0,negOk:0,long:0,side:null,ins:{},startJob:SJ.id,startMul:SM,job:{id:SJ.id,since:0,mul:SM},exp:Math.max(SJ.exp||0,12),quals:qs,study:null,rest:70,joy:50,mem:0,gk:0,gkPlan:0,hob:{},pfold:{},hvH:[],fv:fvNew(),hv:{k:'index',st:3,up:'nie',neu:'mk',ren:false,sel:'normal'},gExp:{},gOff:null,sick:0,home:startHome(SJ.net*SM),taxD:0,applyAt:0,vacs:{},fresh:[],tg:{},fest:[],props:[],offers:[],biz:{},bizUp:{},bizFr:{},upg:{},
+   rei:reiInit(),prices,hold:{},sach:[],promos:[],promoAcc:[],lombard:{bal:0},loans:[],ach:{},erb:{},erbR:0,fp:{},tgDa:{},binds:[],vbl:{pts:0,an:0,ag:0},ui:{c:{},o:{},sub:{},fp:true,tour:0},az:{pct:100,sab:null},zv:{list:[],res:[],won:0},rAbs:0,partner:null,plans:[],homeUp:1,dec:null,divAll:0,ly:{},pop:true,yrPop:false,sellMode:'fifo',rpts:1,vor:{bav:{bal:0,mon:0},priv:{bal:0,mon:0},avd:{bal:0,mon:0,k:'std',ein:0,zul:0,px:prices.etf.p}},vorS:{own:0,fund:0},vorH:[],retired:false,unemp:null,negAt:0,negOk:0,long:0,side:null,ins:{},startJob:SJ.id,startMul:SM,job:{id:SJ.id,since:0,mul:SM},exp:Math.max(SJ.exp||0,12),quals:qs,study:null,rest:70,joy:50,mem:0,gk:0,gkPlan:0,hob:{},pfold:{},hvH:[],fv:fvNew(),hv:{k:'index',st:3,up:'nie',neu:'mk',ren:false,sel:'normal'},gExp:{},gOff:null,sick:0,home:startHome(SJ.net*SM),taxD:0,applyAt:0,vacs:{},fresh:[],tg:{},fest:[],props:[],offers:[],biz:{},bizUp:{},bizFr:{},upg:{},
    led:{cur:{},last:{}},tx:{net:0},nwHist:[],peak:0,clicks:0,log:[],nextEv:90,pend:{},bizFx:{f:1,until:0},uid:1,
    savedAt:now||Date.now(),started:now||Date.now()};
   BANKS.forEach(b=>{S.tg[b.id]=0;});
@@ -2740,7 +2914,7 @@ function carPrice0(m,a0){return m.p0*resid(m,a0);}
 function carLease0(m){return leaseCalc({prices:{[m.ix]:{p:100}},leit:2},m);}
 // 8d: Familienbetrieb erben (Startoption): GmbH mit Team, alter Betriebskredit, Modernisierungsbedarf (bis dahin 15 % weniger Umsatz)
 // job: Stelle, nach der sich dein eigener Bereich richtet, wenn du den Betrieb selbst führst
-const START_MAX=10000000;
+const START_MAX=10000000,FAM_RND=0.15;
 const FAM=[
  {id:'hand',n:'Handwerksbetrieb',d:'Elektro- und Heizungsbau, treue Stammkunden.',emp:6,loan:120000,inv:60000,job:'elek'},
  {id:'bau',n:'Bauunternehmen',d:'Wohnungsbau und Sanierung in der Region.',emp:10,loan:200000,inv:100000,job:'bauleit'},
@@ -2794,7 +2968,12 @@ function rollLife(level,rnd){
   if(rnd()<0.25)o.partner=PARTNERS[Math.floor(rnd()*3)].id;
   o.herk=herkRoll(rnd);if(o.partner)o.herkPa=herkRoll(rnd);
   if(o.herk!=='arm'&&rnd()<{mittel:0.06,gut:0.25,reich:0.5}[o.herk])o.famLater={mittel:'s',gut:'m',reich:'ms'}[o.herk];
-  return {job:job.id,mul,cash,opts:o};
+  // V143: Auch beim zufälligen Start kann man einen Familienbetrieb übernehmen (Branche, Größe, Zustand, selbst führen oder Geschäftsführer)
+  let jid=job.id,jm=mul;
+  if(!o.famLater&&rnd()<FAM_RND)for(let t=0;t<8;t++){const f=FAM[Math.floor(rnd()*FAM.length)],u=rnd(),sz=u<0.45?'s':u<0.75?'m':u<0.9?'g':u<0.98?'ms':'kz',co=FAMCO[Math.floor(rnd()*FAMCO.length)].id,lead=rnd()<0.65;
+    if(!(famCalc(lf,f.id,sz,co,lead).net>0))continue;// nur Betriebe, die Gewinn machen
+    o.fam=f.id;o.famSz=sz;o.famCo=co;o.famLead=lead;if(lead&&JBY[f.job]){delete o.edu;jid=f.job;jm=1;}break;}
+  return {job:jid,mul:jm,cash,opts:o};
 }
 function normalize(o){
   const lvl=(o&&LEVELS[o.level])?o.level:'mittel',d=newGame(lvl,0,0,Date.now());
@@ -2820,7 +2999,7 @@ function normalize(o){
   {const refund={kunden:1500,wb1:2000,plattform:8000,wb2:5000,befoerd:15000};for(const k in refund){if(S.upg&&S.upg[k]){S.cash+=refund[k];delete S.upg[k];}}}S.ach=o.ach||{};S.fresh=[];for(const k in S.hold){if(!TBY[k]){S.cash+=S.hold[k].cost||0;delete S.hold[k];}else lotsOf(S.hold[k]);}
   for(const k in S.pend){if(!k.startsWith('rei')&&!TBY[k])delete S.pend[k];}
   const mb=n=>BANKMAP[n]||n;S.fest.forEach(f=>{f.bank=mb(f.bank);});S.promos.forEach(p=>{p.bank=mb(p.bank);});S.promoAcc.forEach(p=>{p.bank=mb(p.bank);});
-  fillOffers(S,Math.random);refreshPromos(S,Math.random);
+  fillOffers(S,Math.random);refreshPromos(S,Math.random);S.zv=zvNorm(S.zv);S.az=azNorm(S.az);S.rAbs=+S.rAbs||0;S.sach.forEach(it=>{if(it.cx&&!(isFinite(it.cx.a)&&isFinite(it.cx.b))){delete it.cx;delete it.cfg;}});if(S.unemp&&typeof S.unemp!=='object')S.unemp=null;
   S.biz=o.biz||{};S.bizUp=o.bizUp&&typeof o.bizUp==='object'?o.bizUp:{};S.bizFr=o.bizFr&&typeof o.bizFr==='object'?o.bizFr:{};S.upg=o.upg||{};S.log=o.log||[];S.nwHist=(o.nwHist&&o.nwHist.length)?o.nwHist:[netWorth(S)];
   rollColl(S,Math.random);
   S.props.forEach(x=>{if(x.reiAt==null)x.reiAt=S.rei[x.lage];if(x.loan)loanFix(S,x.loan);});S.hRaise=Array.isArray(o.hRaise)?o.hRaise.filter(e=>Array.isArray(e)&&isFinite(e[0])&&isFinite(e[1])):[];
@@ -2936,19 +3115,20 @@ function secSell(S,id,amt,mode){
 /* ---------- Sachwerte ---------- */
 function ageLabel(m,a,day){const veh=m.cat==='auto'||m.cat==='moto',by=(veh&&day!=null)?', Baujahr '+(dateOf(day).y-a):'';return (a===0?((veh&&m.brand!=='Klassiker')||m.cat==='uhr'?'Neu':'Zustand sehr gut'):'Gebraucht, '+a+' Jahre')+by;}
 function invAvail(S,m){if(!m.inv)return true;const y=dateOf(S.day).y;return y>=m.from&&y<=m.to;}
-function sachBuy(S,mid,a0){
+function cfgPut(it,C){if(C){it.cfg=C.cfg;it.cx=C.cx;}return it;}
+function sachBuy(S,mid,a0,cfg){
   const m=MBY[mid];if(!m||!m.ages.includes(a0))return 'Angebot unbekannt.';if(!invAvail(S,m))return 'Diese Limitierte Edition ist ausverkauft.';
-  const p=newPrice(S,m)*resid(m,a0);if(p>S.cash+1e-6)return 'So viel verfügbares Geld hast du nicht.';
-  S.cash-=p;S.sach.push({uid:S.uid++,mid,a0,day:S.day,cost:p,lease:null});return null;
+  const C=cfgPrice(S,m,a0,cfg),p=C?C.total:newPrice(S,m)*resid(m,a0);if(p>S.cash+1e-6)return 'So viel verfügbares Geld hast du nicht.';
+  S.cash-=p;S.sach.push(cfgPut({uid:S.uid++,mid,a0,day:S.day,cost:p,lease:null},C));return null;
 }
 const FINT=[12,24,36,48,60,72,84];
 function finOk(m){return m&&(m.cat==='auto'||m.cat==='moto');}
 function finCalc(S,p,down,n){const loan=Math.max(0,p-down),rate=kRate(S,{m:0.7},n),pay=annuity(loan,rate,n);return {loan,rate,pay,total:pay*n,interest:pay*n-loan,minDown:p*0.1};}
-function sachFinance(S,mid,a0,down,n){
+function sachFinance(S,mid,a0,down,n,cfg){
   const m=MBY[mid];if(!m||!m.ages.includes(a0))return 'Angebot unbekannt.';if(!invAvail(S,m))return 'Diese Limitierte Edition ist ausverkauft.';
   if(!finOk(m))return 'Das kann man nicht finanzieren.';
   if(!FINT.includes(n))return 'Laufzeit nicht möglich.';
-  const p=newPrice(S,m)*resid(m,a0);down=Math.round(Number(down)||0);
+  const C=cfgPrice(S,m,a0,cfg),p=C?C.total:newPrice(S,m)*resid(m,a0);down=Math.round(Number(down)||0);
   if(down<p*0.1-1e-6)return 'Die Bank verlangt mindestens 10 % Anzahlung ('+Math.ceil(p*0.1)+' €).';
   if(down>=p-1e-6)return 'Dann kannst du gleich bar zahlen.';
   if(down>S.cash+1e-6)return 'So viel verfügbares Geld hast du für die Anzahlung nicht.';
@@ -2956,17 +3136,17 @@ function sachFinance(S,mid,a0,down,n){
   if(c.loan<1000)return 'Der Kredit muss mindestens 1.000 € betragen.';
   if(debtService(S)+c.pay>loanCapacity(S))return 'Die Bank lehnt ab: Die Rate wäre zu hoch für dein Einkommen.';
   S.cash-=down;const uid=S.uid++;
-  S.sach.push({uid,mid,a0,day:S.day,cost:p,lease:null});
+  S.sach.push(cfgPut({uid,mid,a0,day:S.day,cost:p,lease:null},C));
   S.loans.push({uid:S.uid++,bank:'Autokredit',sid:uid,bal:c.loan,rate:c.rate,pay:c.pay,left:n,n,start:S.day});return null;
 }
 function sachLoan(S,uid){return S.loans.find(l=>l.sid===uid)||null;}
-function sachLease(S,mid,down){
+function sachLease(S,mid,down,cfg){
   const m=MBY[mid];if(!m||!m.lease)return 'Das kann man nicht leasen.';
-  const c=leaseCalc(S,m,down);
+  const c=leaseCalc(S,m,down,cfg),C=cfgPrice(S,m,0,cfg);
   if(c.D>S.cash+1e-6)return 'So viel verfügbares Geld hast du für die Anzahlung nicht.';
   if(debtService(S)+c.rate>loanCapacity(S))return 'Die Leasinggesellschaft lehnt ab: Die Rate wäre zu hoch.';
   if(c.D>0){S.cash-=c.D;addL(S,'Leasing-Anzahlung',-c.D);}
-  S.sach.push({uid:S.uid++,mid,a0:0,day:S.day,cost:c.D,lease:{rate:c.rate,P:c.P,R:c.R,end:S.day+c.n*30,n:c.n,down:c.D}});return null;
+  S.sach.push(cfgPut({uid:S.uid++,mid,a0:0,day:S.day,cost:c.D,lease:{rate:c.rate,P:c.P,R:c.R,end:S.day+c.n*30,n:c.n,down:c.D}},C));return null;
 }
 // Leasing-Ende: Restwert kaufen, finanzieren, abgeben (neu leasen läuft über die Anzeige)
 const LEASE_GRACE=60;
@@ -3915,9 +4095,10 @@ function monthly(S,rnd){
   if(mi===11)S.raise*=1+Math.max(0,S.infl-0.5)/100;
   const money=(cat,amt)=>{S.cash+=amt;addL(S,cat,amt);};
   // Gehalt und Leben
-  if(!S.retired&&ageOf(S)>=RETAGE){S.retired=true;S.study=null;S.self=null;{const v=S.vor.avd,gf=(AVDK[v.k]||AVDK.std).g,min=gf*(v.ein+v.zul);if(gf>0&&v.bal<min){logMsg(S,'Garantie im Altersvorsorgedepot greift: Aufstockung um '+Math.round(min-v.bal)+' €.');v.bal=min;}}logMsg(S,'Rentenbeginn! Ab jetzt bekommst du Rente statt Gehalt.');S.lifePop=true;}
-  if(S.retired)money('Rente',renteMonth(S));else if(S.self){const f=selfFlux(S,rnd),own=fiOwnPay(S);S._ownPay=own;S.self.f=f;money('Selbstständigkeit',(gehaltNow(S)-own)*f);if(own)money('Geschäftsführergehalt',own);S.rpts+=ptsRate(S)/12;}else{money('Gehalt',gehaltNow(S));S.rpts+=ptsRate(S)/12;if(mi===11)sonder(S,rnd,money);}
+  if(!S.retired&&ageOf(S)>=RETAGE){S.rAbs=0;retStart(S);}
+  if(S.retired)money('Rente',renteMonth(S));else if(S.self){const f=selfFlux(S,rnd),own=fiOwnPay(S);S._ownPay=own;S.self.f=f;money('Selbstständigkeit',(gehaltNow(S)-own)*f);if(own)money('Geschäftsführergehalt',own);S.rpts+=ptsRate(S)/12;}else{if(!azPriv(S))money('Gehalt',gehaltNow(S));S.rpts+=ptsRate(S)/12;if(mi===11)sonder(S,rnd,money);}
   money('Lebenshaltung',-L.alltag*S.inf*famMul(S));
+  azMonth(S,money);
   famVor(S,money,L);
   pruneDust(S);
   fiMonth(S,money,rnd);delete S._ownPay;if(S.firms&&S.firms.length)S.firms.slice().forEach(F=>fiAt(S,F,()=>fiMonth(S,money,rnd)));fiLocClean(S);if(S.fiH)money('Holding: Verwaltung',-fiHoldFee(S));fiBidCheck(S);
@@ -4058,7 +4239,7 @@ function monthly(S,rnd){
   S.offers=S.offers.filter(()=>rnd()>0.25);
   gOffers(S);
   checkAch(S);
-  fillOffers(S,rnd);
+  fillOffers(S,rnd);zvMonth(S);
   refreshPromos(S,rnd);
 }
 
@@ -4197,7 +4378,7 @@ function pc(x,d){d=d==null?2:d;return x.toLocaleString('de-DE',{minimumFractionD
 
 const KEY='vermoegensfabrik-v2';
 // Versionsnummer, bei jeder Veröffentlichung hochzählen (bauen-web.sh liest sie hier)
-const VF_VERSION='140';
+const VF_VERSION='144';
 const $=id=>document.getElementById(id);
 const TAB_ICONS={
   uebers:'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
@@ -4596,9 +4777,9 @@ function vSach(){
   if(!S.sach.length)h+='<p class="note pad" style="margin-top:0">Noch nichts im Besitz. Unten findest du den Händler.</p>';
   S.sach.forEach(it=>{
     const m=MBY[it.mid],mv=sachMarket(S,it),pl=it.lease?0:mv/it.cost-1;
-    h+='<div class="row"><div><span class="name"'+(it.lease?'':' data-act="ichart" data-id="'+it.uid+'"')+'>'+itName(it)+'</span><span class="tag">'+(it.lease?'Leasing':ageLabel(m,it.a0,it.day))+' · Status +'+Math.round(m.status*(it.lease?0.7:1))+'</span></div>'+
+    h+='<div class="row"><div><span class="name"'+(it.lease?'':' data-act="ichart" data-id="'+it.uid+'"')+'>'+itName(it)+'</span><span class="tag">'+(it.lease?'Leasing':ageLabel(m,it.a0,it.day))+' · Status +'+Math.round((m.status+(it.cx&&it.cx.s||0))*(it.lease?0.7:1))+'</span></div>'+
      '<div class="val">'+(it.lease?(it.lease.due!=null?'<b class="neg">Endet</b>':eur(it.lease.rate)+'/Mon.'):eur(mv))+'</div>'+
-     '<div class="meta">'+(it.lease&&it.lease.due!=null?'<b>Leasing ist ausgelaufen.</b> Restwert '+eur(leaseResid(S,it))+', Marktwert ca. '+eur(mv)+'. Entscheide bis '+dateOf(it.lease.due+LEASE_GRACE).txt+', sonst wird es zurückgegeben.':'')+(it.lease&&it.lease.due!=null?'':(it.lease?'Läuft noch '+Math.max(0,Math.ceil((it.lease.end-S.day)/30))+' Monate. Danach kannst du es zum Restwert von '+eur(leaseResid(S,it))+' übernehmen, finanzieren oder zurückgeben. Vorzeitiges Beenden kostet '+eur(leaseExitFee(S,it))+'.':
+     '<div class="meta">'+(it.cfg?'Ausstattung: '+cfgTxt(m,it)+'<br>':'')+(it.lease&&it.lease.due!=null?'<b>Leasing ist ausgelaufen.</b> Restwert '+eur(leaseResid(S,it))+', Marktwert ca. '+eur(mv)+'. Entscheide bis '+dateOf(it.lease.due+LEASE_GRACE).txt+', sonst wird es zurückgegeben.':'')+(it.lease&&it.lease.due!=null?'':(it.lease?'Läuft noch '+Math.max(0,Math.ceil((it.lease.end-S.day)/30))+' Monate. Danach kannst du es zum Restwert von '+eur(leaseResid(S,it))+' übernehmen, finanzieren oder zurückgeben. Vorzeitiges Beenden kostet '+eur(leaseExitFee(S,it))+'.':
        'Gekauft für '+eur(it.cost)+' · <span class="'+cls(pl)+'">'+sgn(pl*100,x=>pc(x,1))+'</span> · Verkaufserlös '+eur(sachSellNet(S,it))))+
      (sachLoan(S,it.uid)?(l=>'<br><b class="neg">Restschuld '+eur(l.bal)+'</b> · Rate '+eur(l.pay)+' im Monat · noch '+l.left+' Monate · '+pc(l.rate))(sachLoan(S,it.uid)):'')+(m.upkeep?'<br>Unterhalt und Versicherung ca. '+eur(mv*m.upkeep)+' im Jahr':'')+'</div>'+
      '<div class="acts">'+(it.lease&&it.lease.due!=null?'<button class="btn pri" data-act="leend" data-id="'+it.uid+'">Entscheiden</button>':'<button class="btn" data-act="sachsell" data-id="'+it.uid+'">'+(it.lease?'Leasing beenden':'Verkaufen')+'</button>')+'</div></div>';
@@ -4836,6 +5017,35 @@ function hvHolSec(F){
      '<div class="acts">'+(x.fe?'<button class="btn" data-act="feoff" data-id="'+x.uid+'">Wieder normal vermieten</button>':'')+(modOk(S,x)?'<button class="btn" data-act="mod" data-id="'+x.uid+'">Nachrüsten</button>':'')+(sanOk(S,x)?'<button class="btn" data-act="san" data-id="'+x.uid+'">Instandsetzen</button>':'')+'</div></div>';});
   return h+'</section>';
 }
+// V141: Zwangsversteigerungen im Reiter Immobilien
+function zvSec(){
+  if(!S.zv||!S.zv.list||!S.zv.list.length)return '';
+  let h='<section><h2>Zwangsversteigerungen</h2><p class="note pad">Beim Amtsgericht unter Marktwert kaufen. Du kennst nur das Gutachten von außen, eine Besichtigung ist nicht möglich. Den echten Zustand, Mängel und ob der bisherige Eigentümer freiwillig auszieht, erfährst du erst nach dem Zuschlag. Am Termin brauchst du 10 % des Verkehrswerts als Sicherheit. Im ersten Termin sind Gebote unter 50 % ungültig, unter 70 % verweigert die Bank meist den Zuschlag. Im zweiten Termin gibt es keine Grenzen. Keine Makler- und Notarkosten.</p>';
+  S.zv.list.slice().sort((p,q)=>p.term-q.term).forEach(a=>{const x=a.x,R=REG[x.lage],mo=Math.max(0,Math.ceil((a.term-S.day)/30)),T=PT[x.type];
+    h+='<div class="row"><div><span class="name">'+propLine(x)+'</span><span class="tag">'+R.name+' · '+(a.nr===1?'1. Termin':'2. Termin')+'</span></div><div class="val">'+eur(a.vw)+'</div>'+
+     '<div class="meta">Verkehrswert laut Gutachten '+eur(a.vw)+'<br>'+ZV_OCC[a.occ]+(T.norent?'':'<br>'+(a.occ==='mieter'&&x.ml?'Miete laut Vertrag ca. '+eur(rentNow(x,S)):'Marktmiete ca. '+eur(marketRent(x,S)))+' im Monat')+
+     '<br>Termin am '+dateOf(a.term).txt+(mo?' (in '+mo+' Monat'+(mo>1?'en':'')+')':' (diesen Monat)')+' · Mindestgebot '+eur(zvMin(a))+
+     (a.bid?'<br><b>Dein Höchstgebot: '+eur(a.bid.max)+'</b> ('+Math.round(a.bid.max/a.vw*100)+' % des Verkehrswerts), Eigenkapital '+(a.bid.ek>=1?'komplett':a.bid.ek>0?Math.round(a.bid.ek*100)+' %':'so wenig wie möglich'):'')+'</div>'+
+     '<div class="acts"><button class="btn pri" data-act="zvbid" data-id="'+a.id+'">'+(a.bid?'Gebot ändern':'Mitbieten')+'</button>'+(a.bid?'<button class="btn" data-act="zvdel" data-id="'+a.id+'">Gebot zurückziehen</button>':'')+'</div></div>';});
+  if(S.zv.res.length)h+='<p class="note pad"><b>Letzte Termine</b><br>'+S.zv.res.join('<br>')+'</p>';
+  return h+'</section>';
+}
+function openZvBid(id){
+  const a=S.zv&&S.zv.list.find(q=>q.id===id);if(!a)return toast('Dieser Termin ist vorbei.');
+  const x=a.x,init=a.bid?a.bid.max:Math.round(a.vw*0.75/1000)*1000,cur=a.bid?a.bid.ek:0.4;
+  const opts=[[1,'Komplett bar'],[0.6,'60 %'],[0.4,'40 %'],[0.25,'25 %'],[0,'So wenig wie möglich']];
+  const body='<p class="dn">'+propLine(x)+' · '+REG[x.lage].name+'<br>'+ZV_OCC[a.occ]+'</p><div class="kv"><span>Verkehrswert</span><span>'+eur(a.vw)+'</span><span>Mindestgebot</span><span>'+eur(zvMin(a))+'</span><span>Sicherheit am Termin</span><span>'+eur(a.vw*ZV_SICH)+'</span><span>Termin</span><span>'+dateOf(a.term).txt+'</span></div>'+
+    '<p class="dn" style="margin-top:8px">Du bietest bis zu deinem Höchstgebot. Am Termin zahlst du nur so viel, wie nötig ist, um die anderen Bieter zu schlagen.</p>'+
+    '<label class="dl" for="amt">Höchstgebot in €</label><input id="amt" class="inp" type="text" inputmode="decimal" autocomplete="off" value="'+init+'">'+
+    '<div class="presets">'+[0.6,0.7,0.8,0.9,1].map(f=>'<button type="button" class="btn" data-f="'+f+'">'+Math.round(f*100)+' %</button>').join('')+'</div>'+
+    '<label class="dl" for="zek">Eigenkapital</label><select id="zek" class="inp">'+opts.map(o=>'<option value="'+o[0]+'"'+(Math.abs(o[0]-cur)<1e-9?' selected':'')+'>'+o[1]+'</option>').join('')+'</select>'+
+    '<div class="kv" id="zinfo" style="margin-top:8px"></div><p class="derr" id="derr"></p>';
+  dlg('Mitbieten',body,[{t:'Abbrechen'},{t:a.bid?'Gebot ändern':'Gebot abgeben',pri:true,f:()=>{const e=zvBid(S,id,parseAmt($('amt').value),Number($('zek').value));if(e){derr(e);return false;}dirty=true;saveLocal();toast('Dein Gebot steht. Ergebnis am '+dateOf(a.term).txt+'.');}}],()=>{
+    const upd=()=>{const v=parseAmt($('amt').value);if(!(v>0)){$('zinfo').innerHTML='';return;}const c=zvCalc(S,x,v,Number($('zek').value)),T=PT[x.type],r=T.norent?0:(a.occ==='mieter'&&x.ml?rentNow(x,S):marketRent(x,S)),cf=r-maintYear(S,x)/12-c.pay;
+      $('zinfo').innerHTML='<span>Abschlag zum Verkehrswert</span><span class="'+(v<a.vw?'pos':'neg')+'">'+Math.round((1-v/a.vw)*100)+' %</span><span>Nebenkosten (Grunderwerbsteuer, Gericht)</span><span>'+eur(c.nk)+'</span><span>Gesamt höchstens</span><span>'+eur(c.total)+'</span><span>Eigenkapital</span><span>'+eur(c.ek)+'</span><span>Kredit</span><span>'+eur(c.loan)+'</span>'+(c.loan>0?'<span>Zins (10 Jahre fest) / Rate</span><span>'+pc(c.rate)+' / '+eur(c.pay)+'</span>':'')+(T.norent?'':'<span>Monatlich vermietet (ohne Risiken)</span><span class="'+cls(cf)+'">'+sgn(cf)+'</span>');};
+    $('amt').addEventListener('input',upd);$('zek').addEventListener('change',upd);
+    document.querySelectorAll('#mb .presets button').forEach(b=>b.addEventListener('click',()=>{$('amt').value=String(Math.round(a.vw*Number(b.dataset.f)/1000)*1000);upd();}));upd();});
+}
 function vRe(){
   let h='<section><h2>Mein Bestand</h2>';
   if(!S.props.length)h+='<p class="note pad" style="margin-top:0">Noch keine Immobilie. Unten findest du den Marktplatz.</p>';
@@ -4909,7 +5119,7 @@ function vRe(){
      '<br>Preis '+(Math.abs(dv)<0.005?'ungefähr beim Marktwert':'<span class="'+(dv>0?'neg':'pos')+'">'+pc(Math.abs(dv)*100,1)+(dv>0?' über':' unter')+' dem Marktwert</span>')+'</div>'+
      '<div class="acts"><button class="btn pri" data-act="rebuy" data-id="'+x.uid+'">Ansehen und kaufen</button></div></div>';
   });
-  return h+'<p class="note pad">Alle Beträge in Euro, Wechselkurse spielen keine Rolle. Angebote wechseln jeden Monat. Top-Lagen werden teurer und bringen weniger Miete, Ferienobjekte vermieten sich saisonal.</p></section>';
+  return h+'<p class="note pad">Alle Beträge in Euro, Wechselkurse spielen keine Rolle. Angebote wechseln jeden Monat. Top-Lagen werden teurer und bringen weniger Miete, Ferienobjekte vermieten sich saisonal.</p></section>'+zvSec();
 }
 function bizNet(S,b){return bizProf(S,b)*bizFactor(S)*(S.upg.manager?1.15:1)*(1-lv(S).bizTax);}
 function vBiz(){
@@ -5003,6 +5213,7 @@ function payWhy(){
 }
 function jobExtra(){
   let h='';
+  if(azPriv(S))return '<p class="note">Du hast gekündigt und lebst von deinem Vermögen. Wenn du wieder arbeiten willst, bewirb dich im Stellenmarkt.</p>';
   if(S.unemp)return '<p class="note neg">Du bist arbeitslos. '+((S.day-S.unemp.since)/30<12?'Du bekommst 60 % deines letzten Nettogehalts.':'Das Arbeitslosengeld ist ausgelaufen, du bekommst nur noch 30 %.')+' Bewirb dich im Stellenmarkt, auch auf deine alte Stelle.</p>';
   
   const e=negCan(S);
@@ -5146,14 +5357,47 @@ function qInfo(q,noAg){const ag=noAg?0:fbShare(S,q),L=fbLen(q),op=qOpens(q.id).f
   return out.length?'<br>'+out.join('<br>'):'';}
 function bindLine(){const d=bindDue(S);if(d<0.5)return '';const end=Math.max(0,...(S.binds||[]).filter(b=>b.t0===jobT0(S)).map(b=>b.end));
   return '<span>Rückzahlungsklausel</span><span class="neg">'+eur(d)+(end>S.day?' bis '+dateOf(end).txt:' (laufende Fortbildung)')+'</span>';}
+// V142: Arbeitszeit, Sabbatical, Kündigen und vom Vermögen leben, Frührente
+function azSec(){
+  if(S.retired||(S.self&&ageOf(S)<AZ_FRUEH)||(S.study&&S.study.edu))return '';
+  const a=S.az||{pct:100},b=a.sab,priv=azPriv(S),why=azWhy(S),y1=v=>(Math.floor(v*10)/10).toString().replace('.',',');
+  let h='<section><h2>Arbeitszeit</h2><div class="pad"><div class="kv">';
+  if(priv)h+='<span>Status</span><span>Privatier seit '+dateOf(S.unemp.since).txt+'</span>'+(azKv(S)?'<span>Freiwillige Krankenversicherung</span><span class="neg">'+eur(azKv(S))+' im Monat</span>':'');
+  else if(!S.unemp&&!S.self)h+='<span>Arbeitszeit</span><span>'+(a.pct===100?'Vollzeit':a.pct+' % (Teilzeit)')+'</span>'+(b?'<span>Sabbatical</span><span>'+(b.m<b.sp?'Ansparen, noch '+(b.sp-b.m)+' Monate, dann '+b.d+' Monate frei':'<b class="pos">Frei</b>, noch '+(b.sp+b.d-b.m)+' Monate')+'</span><span>Zeitkonto</span><span>'+eur(b.bank)+'</span>':'');
+  h+='<span>Rente möglich</span><span>'+(ageOf(S)>=AZ_FRUEH?'<b>jetzt</b> (Abschlag '+y1(azAbs(S)*100)+' %)':'ab '+AZ_FRUEH+' mit Abschlag, ab '+RETAGE+' ohne')+'</span></div>';
+  h+='<p class="note">'+(priv?'Du arbeitest nicht und lebst von deinem Vermögen. Es gibt kein Arbeitslosengeld und keine neuen Rentenpunkte. Über den Stellenmarkt kannst du jederzeit wieder einsteigen.':
+     'Teilzeit kostet Gehalt und Rentenpunkte im gleichen Verhältnis, dafür erholst du dich besser. Beim Sabbatical verzichtest du eine Weile auf einen Teil des Gehalts und bekommst es in der freien Zeit weiter. Rente mit '+AZ_FRUEH+' kostet 0,3 % je Monat vor '+RETAGE+', dauerhaft.')+'</p><div class="acts">';
+  if(!why)h+='<button class="btn" data-act="azpct">Arbeitszeit ändern</button>'+(b?(azFree(S)?'':'<button class="btn" data-act="azsabx">Sabbatical abbrechen</button>'):'<button class="btn" data-act="azsab">Sabbatical planen</button>');
+  if(!priv&&!S.self)h+='<button class="btn" data-act="azquit">Kündigen und vom Vermögen leben</button>';
+  if(ageOf(S)>=AZ_FRUEH)h+='<button class="btn pri" data-act="azret">Rente beantragen</button>';
+  return h+'</div></div></section>';
+}
+function fireSec(){
+  if(S.retired)return '';const f=azFire(S),pct=Math.round(f.cover*100);
+  let h='<section><h2>Vom Vermögen leben?</h2><div class="pad"><div class="kv"><span>Ausgaben im Monat</span><span>'+eur(f.need)+'</span>'+
+   '<span style="padding-left:10px"><small>Leben und Wohnen'+(f.ownC?', eigenes Haus':'')+(f.ins?', Versicherungen':'')+(f.kv?', Krankenversicherung':'')+'</small></span><span></span>'+
+   '<span>Einnahmen ohne Arbeit</span><span>'+eur(f.passive)+'</span>'+
+   (f.rent?'<span style="padding-left:10px"><small>Immobilien und Land nach Kosten und Raten</small></span><span><small>'+sgn(f.rent)+'</small></span>':'')+(f.biz?'<span style="padding-left:10px"><small>Betriebe und Firmen</small></span><span><small>'+sgn(f.biz)+'</small></span>':'')+(f.part?'<span style="padding-left:10px"><small>Einkommen Partner</small></span><span><small>'+sgn(f.part)+'</small></span>':'')+
+   '<span>Frei verfügbares Vermögen</span><span>'+eur(f.liq)+'</span><span>Davon entnehmbar (4 % im Jahr)</span><span>'+eur(f.draw)+' im Monat</span>'+
+   '<span><b>Gedeckt</b></span><span class="'+(pct>=100?'pos':'')+'"><b>'+pct+' %</b></span>'+
+   (pct>=100?'':'<span>Nötiges Vermögen</span><span>'+eur(f.target)+'</span><span>Du sparst ca.</span><span>'+eur(f.save)+' im Monat</span><span><b>Möglich in</b></span><span><b>'+(f.yrs==null?'bei dieser Sparrate nicht absehbar':f.yrs+' Jahren (mit '+Math.floor(f.age)+')')+'</b></span>')+
+   '<span>Ab '+RETAGE+' mit gesetzlicher Rente (ca. '+eur(f.grv)+')</span><span>'+(f.t67<=0?'Rente und Einnahmen reichen':f.liq>=f.t67?'reicht schon ('+eur(f.t67)+' nötig)':eur(f.t67)+' nötig')+'</span></div>'+
+   '<p class="note">Faustregel: Wer im Jahr höchstens 4 % seines Vermögens entnimmt, kommt meist ein Leben lang aus. Gerechnet in heutigem Geld mit 3 % Rendite nach Inflation. Frei verfügbar heißt: Konto, Tagesgeld, Festgeld, Wertpapiere und Gold minus Schulden, ohne Immobilien und Altersvorsorge. '+(pct>=100?'<b class="pos">Du könntest schon jetzt aufhören zu arbeiten.</b>':'')+'</p></div></section>';
+  return h;
+}
+function openAzPct(){const a=S.az;dlg('Arbeitszeit ändern','<p class="dn">Netto heute '+eur(gehaltNow(S))+' im Monat. Gehalt und Rentenpunkte sinken im gleichen Verhältnis, die Erholung steigt.</p><label class="dl" for="azp">Arbeitszeit</label><select id="azp" class="inp">'+AZ_PCT.map(p=>'<option value="'+p+'"'+(p===a.pct?' selected':'')+'>'+(p===100?'Vollzeit':p+' %')+' · ca. '+eur(gehaltNow(S)/a.pct*p)+' netto</option>').join('')+'</select><p class="derr" id="derr"></p>',
+  [{t:'Abbrechen'},{t:'Übernehmen',pri:true,f:()=>{const e=azSet(S,Number($('azp').value));if(e){derr(e);return false;}dirty=true;saveLocal();}}]);}
+function openAzSab(){const g=gehaltNow(S);dlg('Sabbatical planen','<p class="dn">Du arbeitest normal weiter und bekommst eine Weile weniger Gehalt. Der Rest wandert auf ein Zeitkonto. In der freien Zeit läuft das gleiche Gehalt weiter. Erholung voll, Lebensfreude steigt.</p><label class="dl" for="sd">Frei für</label><select id="sd" class="inp">'+AZ_SAB.map(d=>'<option value="'+d+'"'+(d===6?' selected':'')+'>'+d+' Monate</option>').join('')+'</select><label class="dl" for="ss">Vorher ansparen</label><select id="ss" class="inp">'+AZ_SPAR.map(d=>'<option value="'+d+'"'+(d===24?' selected':'')+'>'+d+' Monate</option>').join('')+'</select><div class="kv" id="sinfo" style="margin-top:8px"></div><p class="derr" id="derr"></p>',
+  [{t:'Abbrechen'},{t:'Vereinbaren',pri:true,f:()=>{const e=azSab(S,Number($('sd').value),Number($('ss').value));if(e){derr(e);return false;}dirty=true;saveLocal();}}],()=>{const u=()=>{const d=Number($('sd').value),sp=Number($('ss').value),f=sp/(sp+d);$('sinfo').innerHTML='<span>Gehalt in der ganzen Zeit</span><span>'+Math.round(f*100)+' % · ca. '+eur(g*f)+'</span><span>Dauer insgesamt</span><span>'+(sp+d)+' Monate</span>';};$('sd').addEventListener('change',u);$('ss').addEventListener('change',u);u();});}
 function vJob(){
   if(S.retired)return '<section><h2>Beruf</h2><p class="note pad" style="margin-top:0">Du bist in Rente. Stellen und Fortbildungen gibt es nicht mehr. Deine Rente und dein Vermögen tragen dich jetzt.'+(fiAllN(S)?' Deine Firmen laufen mit Geschäftsführer weiter, du findest sie hier darunter.':'')+'</p></section>'+firmAll();
   const jb=JBY[S.job.id],yrs=(S.day-S.job.since)/360,yt=(S.day-jobT0(S))/360,y1=v=>(Math.floor(v*10)/10).toString().replace('.',',');
-  let h=S.self?selfSec():'<section><h2>Mein Job</h2><div class="pad"><div class="kv"><span>Stelle</span><span>'+jb.n+(S.unemp?' (gekündigt)':'')+'</span><span>Bereich</span><span>'+jb.f+'</span>'+(S.unemp?'':'<span>Arbeitgeber</span><span>'+EMPS[empOf(S)].n+'</span>'+bindLine())+'<span>Auf dieser Stelle</span><span>'+y1(yrs)+' Jahre</span>'+(!S.unemp&&yt-yrs>0.05?'<span>Im Betrieb seit</span><span>'+y1(yt)+' Jahren</span>':'')+'<span>'+(S.unemp?'Arbeitslosengeld':'Gehalt netto')+'</span><span class="'+(payWhy()?'neg':'pos')+'">'+eur(gehaltNow(S))+' im Monat'+(payWhy()?'<br><small>'+payWhy()+'</small>':'')+'</span><span>Weihnachtsgeld</span><span>'+Math.round((S.unemp?wgJob(jb):wgNow(S))*100)+' % im Dezember</span><span>Berufserfahrung</span><span>'+(Math.floor(S.exp/12*10)/10).toString().replace('.',',')+' Jahre</span><span>Status</span><span>+'+jb.s+'</span></div>'+
+  let h=S.self?selfSec():'<section><h2>Mein Job</h2><div class="pad"><div class="kv"><span>Stelle</span><span>'+jb.n+(S.unemp?(S.unemp.priv?' (gekündigt, Privatier)':' (gekündigt)'):'')+'</span><span>Bereich</span><span>'+jb.f+'</span>'+(S.unemp?'':'<span>Arbeitgeber</span><span>'+EMPS[empOf(S)].n+'</span>'+bindLine())+'<span>Auf dieser Stelle</span><span>'+y1(yrs)+' Jahre</span>'+(!S.unemp&&yt-yrs>0.05?'<span>Im Betrieb seit</span><span>'+y1(yt)+' Jahren</span>':'')+'<span>'+(S.unemp?(S.unemp.priv?'Einkommen aus Arbeit':'Arbeitslosengeld'):'Gehalt netto')+'</span><span class="'+(payWhy()?'neg':'pos')+'">'+eur(gehaltNow(S))+' im Monat'+(payWhy()?'<br><small>'+payWhy()+'</small>':'')+'</span><span>Weihnachtsgeld</span><span>'+Math.round((S.unemp?wgJob(jb):wgNow(S))*100)+' % im Dezember</span><span>Berufserfahrung</span><span>'+(Math.floor(S.exp/12*10)/10).toString().replace('.',',')+' Jahre</span><span>Status</span><span>+'+jb.s+'</span></div>'+
    '<p class="note">Pro Jahr im Betrieb steigt dein Gehalt um 3 %, bis zu 35 %. Im Dezember gibt es Weihnachtsgeld, bei guter Erholung auch mal einen Bonus. Ein Wechsel zu einem neuen Arbeitgeber setzt das zurück, ein interner Wechsel nicht. Erschöpfung (unter 30 Erholung) kostet Gehalt und kann dich krank machen.</p>'+(jb.edu&&!S.unemp?'':(S.unemp?'':'<div class="acts" style="padding:0 0 8px"><button class="btn" data-act="apply" data-id="'+S.job.id+'">Gleiche Stelle woanders</button></div>')+jobExtra()+selfRow()+(S.firm?'':foundRow())+agRow())+'</div></section>';
   if(S.study&&S.study.edu&&JBY[S.study.to]){const st=S.study,to=JBY[st.to],w=S.job.id==='azubi'?'Ausbildung':'Studium',rest=eduRest(S),ch=[st.id].concat(st.chain||[]);
     h+='<section><h2>'+(w==='Ausbildung'?'Meine ':'Mein ')+w+'</h2><div class="pad"><div class="kv"><span>Ziel</span><span>'+to.n+'</span><span>Gerade</span><span>'+QBY[st.id].name+', noch '+st.left+' Mon.</span>'+(ch.length>1?'<span>Danach</span><span>'+ch.slice(1).map(q=>QBY[q].name).join(', ')+'</span>':'')+'<span>Fertig in</span><span>'+(rest>=12?(Math.floor(rest/12*10)/10).toString().replace('.',',')+' Jahren':rest+' Monaten')+'</span><span>Danach netto ca.</span><span>'+eur(to.net*lv(S).gehalt/3200)+' im Monat</span></div>'+
      '<p class="note">'+(w==='Ausbildung'?'Du bekommst eine Ausbildungsvergütung. ':'Du lebst von Nebenjob und BAföG und zahlst einen kleinen Semesterbeitrag. ')+'Als '+(w==='Ausbildung'?'Azubi':'Student')+' brauchst du nur halb so viel zum Leben. Nach dem Abschluss startest du automatisch als '+to.n+(w==='Ausbildung'?', meist übernimmt dich dein Ausbildungsbetrieb':'')+'. Bewerben, Selbstständigkeit und Personalagentur gehen erst danach.</p></div></section>';}
+  h+=azSec()+fireSec();
   h+=firmAll();
   h+='<section>'+secHead('side','Nebentätigkeit',S.side?'läuft':'');
   if(!S.ui.c.side){
@@ -5703,6 +5947,13 @@ function act(a,id,fi){
   if(a==='bizsell'){const e=bizSell(S,id);if(e)return toast(e);return commit();}
   if(a==='upbuy'){const e=upBuy(S,id);if(e)return toast(e);toast('Gekauft.');return commit();}
   if(a==='rebuy')return openPropBuy(Number(id));
+  if(a==='azpct')return openAzPct();
+  if(a==='azsab')return openAzSab();
+  if(a==='azsabx')return dlg('Sabbatical abbrechen','<p class="dn">Dein Zeitkonto wird ausgezahlt, ab dem nächsten Monat bekommst du wieder dein volles Gehalt.</p>',[{t:'Abbrechen'},{t:'Abbrechen und auszahlen',pri:true,f:()=>{const e=azSabStop(S);if(e)toast(e);dirty=true;saveLocal();}}]);
+  if(a==='azquit'){const f=azFire(S);return dlg('Kündigen und vom Vermögen leben','<p class="dn">Du kündigst deine Stelle und lebst von deinem Vermögen. Kein Arbeitslosengeld (du kündigst selbst), keine neuen Rentenpunkte'+(azKv(S)?', die Krankenversicherung kostet dich '+eur(azKv(S))+' im Monat':'')+'. Du kannst dich jederzeit wieder bewerben.</p><div class="kv"><span>Ausgaben gedeckt</span><span class="'+(f.cover>=1?'pos':'neg')+'">'+Math.round(f.cover*100)+' %</span></div>'+(f.cover<1?'<p class="dn neg">Dein Vermögen reicht nach der 4-%-Regel noch nicht. Du würdest von der Substanz leben.</p>':''),[{t:'Abbrechen'},{t:'Kündigen',pri:true,f:()=>{const e=azQuit(S);if(e){toast(e);return;}dirty=true;saveLocal();}}]);}
+  if(a==='azret'){const ab=azAbs(S);return dlg('Rente beantragen','<p class="dn">Du gehst mit '+Math.floor(ageOf(S))+' in Rente. '+(ab>0?'Für jeden Monat vor '+RETAGE+' sinkt deine gesetzliche Rente um 0,3 %, zusammen um '+(Math.round(ab*1000)/10).toString().replace('.',',')+' %, ein Leben lang.':'Ohne Abschlag.')+'</p><div class="kv"><span>Gesetzliche Rente</span><span>ca. '+eur(S.rpts*40.8*0.88*S.inf*(1-ab))+' im Monat</span></div>',[{t:'Abbrechen'},{t:'In Rente gehen',pri:true,f:()=>{const e=azRetire(S);if(e){toast(e);return;}dirty=true;saveLocal();}}]);}
+  if(a==='zvbid')return openZvBid(Number(id));
+  if(a==='zvdel'){const e=zvDel(S,Number(id));if(e)return toast(e);toast('Gebot zurückgezogen.');return commit();}
   if(a==='beleih'){const x=S.props.find(o=>o.uid===Number(id)),room=Math.floor(propBeleihRoom(S,x));return askAmount({title:'Beleihen: '+propLine(x),note:'Auszahlung aus einer zusätzlichen Grundschuld. Die Bank beleiht bis 60 % des aktuellen Werts ('+eur(propValue(x,S))+'). Frei: '+eur(room)+'. Gebühr 1 %. Achtung: Fällt der Wert der Immobilie, bleibt die Schuld gleich, und du zahlst weiter Zinsen und Tilgung.',
     presets:[10000,25000,50000,100000].filter(v=>v<=room).map(v=>({t:nf0.format(v)+' €',v,set:true})).concat([{t:'Maximum',v:room,set:true}]),ok:'Auszahlen lassen',
     info:v=>{if(v>room)return '';const c=propBeleihCalc(S,x,v);return 'Neue Gesamtschuld '+eur(c.nb)+' zu '+pc(c.rate)+', Rate '+eur(c.pay)+' im Monat (vorher '+eur(x.loan?x.loan.pay:0)+'). Gebühr '+eur(c.fee)+'.';},onOk:v=>{const e=propBeleih(S,x.uid,v);if(!e)toast('Ausgezahlt.');return e;}});}
@@ -5828,26 +6079,34 @@ function openSachBuy(mid,pre){
   const fin=finOk(m);
   const cond=m.ages.length>1?'<label class="dl" for="cnd">Zustand</label><select id="cnd" class="inp">'+m.ages.map(a=>'<option value="'+a+'">'+ageLabel(m,a,S.day)+'</option>').join('')+'</select>':'';
   const payer=(fin||m.lease)?'<label class="dl" for="pay">Bezahlung</label><select id="pay" class="inp"><option value="bar">Bar bezahlen</option>'+(fin?'<option value="fin">Finanzieren (Kredit)</option>':'')+(m.lease?'<option value="lea">Leasen</option>':'')+'</select>':'';
-  const body='<p class="dn">'+mName(m)+'</p>'+cond+payer+
+  const cfOk=cfgOk(m),sel=(id,lab,L,cur)=>'<label class="dl" for="'+id+'">'+lab+'</label><select id="'+id+'" class="inp cfgi">'+L.map(o=>'<option value="'+o[0]+'"'+(o[0]===cur?' selected':'')+'>'+o[1]+'</option>').join('')+'</select>';
+  const cfB=cfOk?'<div id="cbox"><h3 style="margin:12px 0 2px;font-size:15px">Konfigurieren</h3><p class="dn" style="margin:0">Wie beim Händler: Ausstattung kostet Aufpreis und verliert schneller an Wert als das Auto selbst.</p>'+
+    sel('cl','Ausstattungslinie',CFG_LINE.map((o,i)=>[o.id,cfgLineN(m,i)]),'b')+sel('cm',cfgEv(m)?'Batterie und Antrieb':'Motor',cfgMots(m).map(o=>[o.id,o.n]),'b')+sel('cc','Lack',CFG_COL.map(o=>[o.id,o.n]),'u')+sel('cr','Räder',CFG_RIM.map(o=>[o.id,o.n]),'s')+
+    '<label class="dl">Pakete und Extras</label><div id="cpk">'+cfgPaks(m).map(o=>'<label class="chk"><input type="checkbox" class="cfgi" value="'+o.id+'"> <span>'+o.n+' <small id="cpv_'+o.id+'"></small></span></label>').join('')+'</div></div>':'';
+  const body='<p class="dn">'+mName(m)+'</p>'+cond+payer+cfB+
     '<div id="fbox" style="display:none"><label class="dl" for="fd">Anzahlung: <b id="fdv"></b></label><input id="fd" type="range" min="0" max="100" step="1" value="30"><label class="dl" for="fn">Laufzeit</label><select id="fn" class="inp">'+FINT.map(n=>'<option value="'+n+'"'+(n===48?' selected':'')+'>'+n+' Monate</option>').join('')+'</select></div>'+
     '<div id="lbox" style="display:none"><label class="dl" for="dp">Leasing-Anzahlung: <b id="dpv"></b></label><input id="dp" type="range" min="0" max="'+Math.floor(leaseMaxDown(S,m)/500)*500+'" step="500" value="0"></div>'+
     '<div class="kv" id="sinfo"></div><p class="derr" id="derr"></p>';
   const age=()=>m.ages.length>1?Number($('cnd').value):0;
   const mode=()=>$('pay')?$('pay').value:'bar';
   const down=()=>$('dp')?Number($('dp').value):0;
-  const price=()=>newPrice(S,m)*resid(m,age());
+  const cfg=()=>cfOk&&age()===0?{l:$('cl').value,mo:$('cm').value,c:$('cc').value,r:$('cr').value,x:[...document.querySelectorAll('#cpk input:checked')].map(i=>i.value)}:null;
+  const price=()=>{const C=cfgPrice(S,m,age(),cfg());return C?C.total:newPrice(S,m)*resid(m,age());};
   const fdown=()=>{const p=price(),lo=Math.ceil(p*0.1/100)*100,hi=Math.floor((p-1000)/100)*100;return {lo,hi,v:Math.max(lo,Math.min(hi,Math.round(Number($('fd').value)/100)*100))};};
   const upd=()=>{
     const a=age(),p=price(),md=mode();
     $('fbox').style.display=md==='fin'?'':'none';$('lbox').style.display=md==='lea'?'':'none';
     if(md==='lea'&&a!==0){$('pay').value='bar';return upd();}
     if(md==='fin'){const s=$('fd');const lo=Math.ceil(p*0.1/100)*100,hi=Math.max(lo,Math.floor((p-1000)/100)*100);if(s.dataset.p!==String(Math.round(p))){s.dataset.p=String(Math.round(p));s.min=lo;s.max=hi;s.step=100;s.value=Math.max(lo,Math.min(hi,Math.round(p*0.3/100)*100));}}
+    const C=cfgPrice(S,m,a,cfg());if($('cbox'))$('cbox').style.display=cfOk&&a===0?'':'none';
+    if(C){cfgPaks(m).forEach(o=>{const e=$('cpv_'+o.id);if(e)e.textContent='+'+eur(Math.max(o.p*C.base,cfgMin(S,m,o,C.base)));});
+      const dp=$('dp');if(dp){const mx=Math.floor(leaseMaxDown(S,m,cfg())/500)*500;if(dp.max!==String(mx)){dp.max=mx;if(Number(dp.value)>mx)dp.value=mx;}}}
     if($('dpv'))$('dpv').textContent=eur(down());
-    let h='<span>Kaufpreis</span><span>'+eur(p)+'</span><span>Verfügbar</span><span>'+eur(S.cash)+'</span><span>Status</span><span>+'+m.status+'</span>';
+    let h=(C?'<span>Grundpreis</span><span>'+eur(C.base)+'</span>'+C.items.filter(i=>i.v>0).map(i=>'<span style="padding-left:10px"><small>'+i.grp+': '+i.n+'</small></span><span><small>+'+eur(i.v)+'</small></span>').join('')+(C.ex>0?'<span>Ausstattung zusammen</span><span>+'+eur(C.ex)+' ('+pc(C.ex/C.base*100,0)+')</span><span>Davon nach 2 Jahren noch im Wert</span><span>ca. '+eur(C.cx.b*C.base)+'</span>':''):'')+'<span>Kaufpreis</span><span>'+eur(p)+'</span><span>Verfügbar</span><span>'+eur(S.cash)+'</span><span>Status</span><span>+'+(m.status+(C?C.cx.s:0))+'</span>';
     if(m.upkeep)h+='<span>Unterhalt und Versicherung</span><span>'+eur(p*m.upkeep)+' im Jahr</span>';
     if(m.dep<0)h+='<span>Wertverlust</span><span>ca. '+pc(-m.dep*100,0)+' im Jahr</span>';
     if(m.inv)h+='<span>Wertentwicklung</span><span>Limitierte Auflage: kann zum Sammlerstück werden oder an Wert verlieren</span>';
-    if(md==='lea'){const c=leaseCalc(S,m,down());h+='<span class="sep"></span><span>Leasing, '+c.n+' Monate</span><span>'+eur(c.rate)+' im Monat</span><span>Anzahlung</span><span>'+eur(c.D)+'</span><span>Zins</span><span>'+pc(c.i,1)+'</span><span>Danach</span><span>Rückgabe, kein Eigentum</span>';}
+    if(md==='lea'){const c=leaseCalc(S,m,down(),cfg());h+='<span class="sep"></span><span>Leasing, '+c.n+' Monate</span><span>'+eur(c.rate)+' im Monat</span><span>Anzahlung</span><span>'+eur(c.D)+'</span><span>Zins</span><span>'+pc(c.i,1)+'</span><span>Danach</span><span>Rückgabe, kein Eigentum</span>';}
     if(md==='fin'){const d=Number($('fd').value),n=Number($('fn').value),c=finCalc(S,p,d,n);$('fdv').textContent=eur(d)+' ('+pc(d/p*100,0)+')';
       h+='<span class="sep"></span><span>Kredit</span><span>'+eur(c.loan)+'</span><span>Zins eff.</span><span>'+pc(c.rate)+'</span><span>Rate im Monat</span><span>'+eur(c.pay)+'</span><span>Zinskosten gesamt</span><span>'+eur(c.interest)+'</span><span>Alle Raten zusammen</span><span>'+eur(debtService(S)+c.pay)+' von '+eur(loanCapacity(S))+' erlaubt</span><span>Danach</span><span>Das Fahrzeug gehört dir</span>';}
     $('sinfo').innerHTML=h;
@@ -5855,14 +6114,14 @@ function openSachBuy(mid,pre){
   };
   const go=()=>{
     const md=mode();let e;
-    if(md==='fin')e=sachFinance(S,mid,age(),Number($('fd').value),Number($('fn').value));
-    else if(md==='lea')e=sachLease(S,mid,down());
-    else e=sachBuy(S,mid,age());
+    if(md==='fin')e=sachFinance(S,mid,age(),Number($('fd').value),Number($('fn').value),cfg());
+    else if(md==='lea')e=sachLease(S,mid,down(),cfg());
+    else e=sachBuy(S,mid,age(),cfg());
     if(e){derr(e);return false;}dirty=true;saveLocal();
     toast(md==='lea'?'Leasingvertrag abgeschlossen.':(md==='fin'?mName(m)+' finanziert.':mName(m)+' gekauft.'));
   };
-  dlg('Sachwert kaufen',body,[{t:'Abbrechen'},{t:'Kaufen',pri:true,f:go}],()=>{
-    if(pre&&$('pay')&&[...$('pay').options].some(o=>o.value===pre))$('pay').value=pre;['cnd','pay','fn'].forEach(i=>{if($(i))$(i).addEventListener('change',upd);});['dp','fd'].forEach(i=>{if($(i))$(i).addEventListener('input',upd);});upd();});
+  dlg(cfOk?'Auto kaufen und konfigurieren':'Sachwert kaufen',body,[{t:'Abbrechen'},{t:'Kaufen',pri:true,f:go}],()=>{
+    if(pre&&$('pay')&&[...$('pay').options].some(o=>o.value===pre))$('pay').value=pre;['cnd','pay','fn'].forEach(i=>{if($(i))$(i).addEventListener('change',upd);});document.querySelectorAll('#mb .cfgi').forEach(e=>e.addEventListener('change',upd));['dp','fd'].forEach(i=>{if($(i))$(i).addEventListener('input',upd);});upd();});
 }
 function openLeaseEnd(uid){
   const it=S.sach.find(o=>o.uid===uid);if(!it||!it.lease||it.lease.due==null)return;it.lease.shown=true;
@@ -6144,9 +6403,9 @@ function bindLv(){
       box.querySelector('[data-mode=random]').addEventListener('click',()=>stepRoll(rollLife(lvl)));
     };
     const stepRoll=sit=>{
-      const j=JBY[sit.job],o=sit.opts,h=HBY[o.home],net=j.net*sit.mul*lf;
+      const j=JBY[sit.job],o=sit.opts,h=HBY[o.home],net=o.fam&&o.famLead?famCalc(lf,o.fam,o.famSz,o.famCo,true).own:j.net*sit.mul*lf;
       const ej=o.edu&&JBY[o.edu],ep=ej&&eduPlan(ej);
-      box.innerHTML='<h1>Ausgewürfelt</h1><div class="pad"><div class="kv"><span>Beruf</span><span>'+j.n+'</span>'+(ep?'<span>Ziel</span><span>'+ej.n+' nach '+Math.round(ep.m/12*10)/10+' Jahren</span>':'')+'<span>Gehalt netto</span><span>'+eur(net)+' im Monat</span><span>Startkapital</span><span>'+eur(sit.cash)+'</span><span>Wohnung</span><span>'+h.n+'</span><span>Miete</span><span>'+eur(h.rent*LEVELS[lvl].miete/850)+' im Monat</span><span>Auto</span><span>'+carLine(o)+'</span><span>Partner</span><span>'+(o.partner?PBY[o.partner].n:'Single')+'</span><span>Eltern</span><span>'+HERKBY[o.herk].n+(o.famLater?', mit Firma ('+FAMSZBY[o.famLater].n+')':'')+'</span>'+(o.partner?'<span>Eltern Partner</span><span>'+HERKBY[o.herkPa].n+'</span>':'')+'</div></div>'+
+      box.innerHTML='<h1>Ausgewürfelt</h1><div class="pad"><div class="kv"><span>Beruf</span><span>'+j.n+'</span>'+(ep?'<span>Ziel</span><span>'+ej.n+' nach '+Math.round(ep.m/12*10)/10+' Jahren</span>':'')+'<span>Gehalt netto</span><span>'+eur(net)+' im Monat</span><span>Startkapital</span><span>'+eur(sit.cash)+'</span><span>Wohnung</span><span>'+h.n+'</span><span>Miete</span><span>'+eur(h.rent*LEVELS[lvl].miete/850)+' im Monat</span><span>Auto</span><span>'+carLine(o)+'</span><span>Partner</span><span>'+(o.partner?PBY[o.partner].n:'Single')+'</span><span>Eltern</span><span>'+HERKBY[o.herk].n+(o.famLater?', mit Firma ('+FAMSZBY[o.famLater].n+')':'')+'</span>'+(o.partner?'<span>Eltern Partner</span><span>'+HERKBY[o.herkPa].n+'</span>':'')+(o.fam&&FAMBY[o.fam]?(c=>'<span>Familienbetrieb</span><span>'+FAMBY[o.fam].n+' ('+FAMSZBY[o.famSz].n+', '+FAMCOBY[o.famCo].n+')</span><span>Führung</span><span>'+(o.famLead?'Du führst selbst':'Ein Geschäftsführer führt')+'</span><span>Gewinn nach Kreditrate</span><span class="'+(c.net>=0?'pos':'neg')+'">ca. '+eur(c.net)+' im Monat</span>')(famCalc(lf,o.fam,o.famSz,o.famCo,o.famLead)):'')+'</div></div>'+
        '<button class="lvbtn" data-go="1" type="button"><b>Starten</b><span>Mit dieser Lebenssituation losspielen.</span></button>'+
        '<button class="lvbtn" data-re="1" type="button"><b>Neu würfeln</b><span>Eine andere Situation.</span></button>'+
        '<button class="lvbtn" data-back="1" type="button"><b>Zurück</b><span>Selbst bestimmen oder neu wählen.</span></button>';
