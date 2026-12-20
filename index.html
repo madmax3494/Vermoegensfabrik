@@ -309,7 +309,7 @@ button.chip:hover{background:var(--accent-soft);color:var(--accent)}
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#f3f5f9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b1020" media="(prefers-color-scheme: dark)">
-<script>window.__web="144";</script>
+<script>window.__web="146";</script>
 </head>
 <body>
 <div class="wrap">
@@ -826,7 +826,7 @@ function mName(m){return m.brand==='Limitierte Editionen'?m.name:m.brand+' '+m.n
 let COLL=null;
 function resid(m,age){if(m.inv){const g=COLL&&COLL[m.id]!=null?COLL[m.id]:0;return Math.min(6,Math.max(0.35,Math.exp(g*age)));}return Math.max(m.floor,Math.exp(m.dep*age));}
 function rollColl(S,rnd){S.coll=S.coll||{};MODELS.forEach(m=>{if(m.inv&&S.coll[m.id]==null)S.coll[m.id]=rnd()<0.55?0.04+rnd()*0.12:-(0.03+rnd()*0.07);});COLL=S.coll;}
-function sachMarket(S,it){const m=MBY[it.mid],age=it.a0+(S.day-it.day)/360;return newPrice(S,m)*resid(m,age)*cfgF(it,age);}
+function sachMarket(S,it){const m=MBY[it.mid],age=it.a0+(S.day-it.day)/360;return newPrice(S,m)*resid(m,age)*cfgF(it,age)*(1-(it.rb||0));}
 function sachValue(S,it){return it.lease?0:sachMarket(S,it);}
 /* ---------- Auto-Konfigurator (V144) ----------
    Neuwagen (Kategorie auto, Zustand neu, nicht Klassiker/Limitierte Edition) lassen sich konfigurieren: Ausstattungslinie, Motor bzw. Batterie,
@@ -863,11 +863,31 @@ function cfgCalc(S,m,c){
 function cfgMin(S,m,o,base){return (o.min||0)*S.prices[m.ix].p/100*Math.min(1,base/(25000*S.prices[m.ix].p/100));}
 function cfgF(it,age){const x=it&&it.cx;if(!x)return 1;return 1+x.a-(x.a-x.b)*Math.min(1,Math.max(0,age)/2);}
 function cfgPrice(S,m,a0,c){return a0===0&&c&&cfgOk(m)?cfgCalc(S,m,c):null;}
+/* ---------- Händlerrabatt, Lieferzeit, Lagerfahrzeuge (V145), Gebrauchte mit Ausstattung (V146) ----------
+   Rabatt auf den Listenpreis je Marke (Bestellung), Lagerfahrzeug halber Rabatt, sofort, mit typischer Lagerausstattung.
+   Bestellung: S.carOrd [{id,mid,cfg,md,down,n,lp,rb,ab,dep}], 10 % Anzahlung bei Bestellung, Rest bzw. Kredit/Leasing bei Lieferung.
+   Storno 15 % vom Preis. Klappt es bei Lieferung nicht (Geld, Bank), wird storniert. it.rb senkt den Wert dauerhaft, damit Rabatt kein Gratisgewinn ist.
+   Gebrauchte konfigurierbare Autos haben eine ausgewürfelte Ausstattung je Modell, Alter und Monat (carUsedCfg). */
+const CAR_RB={'Volkswagen':0.15,'BMW':0.12,'Mercedes-Benz':0.08,'Audi':0.13,'Porsche':0.05,'Tesla':0.03,'Mini':0.13,'Skoda':0.15,'Cupra / Seat':0.17,'Ford':0.19,'Opel':0.2,'Hyundai':0.17,'Kia':0.16,'Volvo':0.13,'Land Rover':0.1,'Toyota':0.12,'Mazda / Nissan':0.15,'Renault / Dacia':0.1,'Alfa Romeo / Fiat':0.17,'Polestar / Lotus':0.12,'Maserati / Aston Martin':0.08,'Bentley / Rolls-Royce':0.03,'Ferrari / McLaren':0,'Lamborghini':0,'Honda / Suzuki':0.12,'Lexus / Subaru / Mitsubishi':0.12,'Citroën / Peugeot / DS':0.19,'Chinesische Marken':0.2,'US-Marken':0.12};
+const CAR_LZ={'Tesla':[1,2],'Chinesische Marken':[1,3],'Porsche':[6,10],'Ferrari / McLaren':[10,16],'Lamborghini':[10,16],'Bentley / Rolls-Royce':[8,14],'Maserati / Aston Martin':[6,10],'BMW':[3,7],'Mercedes-Benz':[3,7],'Audi':[3,7],'Land Rover':[4,8]};
+const CAR_LAGER={l:'k',mo:'b',c:'m',r:'m',x:['as','nv']},CAR_DEP=0.1,CAR_STORNO=0.15;
+function carRb(m,lager){const r=CAR_RB[m.brand]!=null?CAR_RB[m.brand]:0.12;return lager?Math.round(r*50)/100:r;}
+function carLz(m){return CAR_LZ[m.brand]||[2,5];}
+function carHash(str){let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619);}return h|0;}
+function carUsedCfg(S,m,a0){if(!cfgOk(m)||!(a0>0))return null;let a=carHash(m.id+'|'+a0+'|'+Math.floor(S.day/30));const r=()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
+  const u=r(),v=r(),w=r(),z=r(),ev=cfgEv(m);
+  return {l:u<0.4?'b':u<0.75?'k':'s',mo:cfgFixMot(m)?'b':(v<0.55?'b':v<0.9?'m':'t'),c:w<0.3?'u':w<0.9?'m':'s',r:z<0.35?'s':z<0.85?'m':'l',x:cfgPaks(m).filter(o=>r()<(o.id==='wp'?0.5:0.35)).map(o=>o.id)};}
+// Preis eines Angebots: o={rb (Rabatt), lp (fester Listenpreis aus der Bestellung)}
+function carQuote(S,m,a0,cfg,o){
+  if(a0>0){const uc=carUsedCfg(S,m,a0);if(!uc)return {p:newPrice(S,m)*resid(m,a0),C:null,rb:0};const C=cfgCalc(S,m,uc);return {p:newPrice(S,m)*resid(m,a0)*cfgF(C,a0),C,rb:0,used:true};}
+  const C=cfgPrice(S,m,0,cfg),rb=o&&o.rb>0?o.rb:0,lp=o&&o.lp>0?o.lp:(C?C.total:newPrice(S,m));return {p:lp*(1-rb),lp,C,rb};
+}
+function carPut(it,q){cfgPut(it,q.C);if(q.rb>0)it.rb=q.rb;return it;}
 function cfgTxt(m,it){if(!it.cfg)return '';const c=cfgNorm(m,it.cfg),li=CFG_LINE.findIndex(o=>o.id===c.l),mo=cfgMots(m).find(o=>o.id===c.mo),co=CFG_COL.find(o=>o.id===c.c),r=CFG_RIM.find(o=>o.id===c.r);
   return [cfgLineN(m,li),mo.p?mo.n:'',co.p?co.n:'',r.p?r.n:''].concat(c.x.map(id=>CFG_PAK.find(o=>o.id===id).n.replace(/ \(.*\)$/,''))).filter(Boolean).join(', ');}
-function leaseMaxDown(S,m,cfg){const C=cfgPrice(S,m,0,cfg),P=C?C.total:newPrice(S,m),R=newPrice(S,m)*resid(m,3)*(C?cfgF(C,3):1)*0.97;return Math.max(0,Math.min(0.3*P,(P-R)*0.95));}
-function leaseCalc(S,m,down,cfg){
-  const C=cfgPrice(S,m,0,cfg),P=C?C.total:newPrice(S,m),R=newPrice(S,m)*resid(m,3)*(C?cfgF(C,3):1)*0.97,i=Math.max(1,S.leit)+2.5,n=36,D=Math.max(0,Math.min(down||0,leaseMaxDown(S,m,cfg))),F=P-D;
+function leaseMaxDown(S,m,cfg,o){const q=carQuote(S,m,0,cfg,o),P=q.p,R=newPrice(S,m)*resid(m,3)*(q.C?cfgF(q.C,3):1)*(1-q.rb)*0.97;return Math.max(0,Math.min(0.3*P,(P-R)*0.95));}
+function leaseCalc(S,m,down,cfg,o){
+  const q=carQuote(S,m,0,cfg,o),P=q.p,R=newPrice(S,m)*resid(m,3)*(q.C?cfgF(q.C,3):1)*(1-q.rb)*0.97,i=Math.max(1,S.leit)+2.5,n=36,D=Math.max(0,Math.min(down||0,leaseMaxDown(S,m,cfg,o))),F=P-D;
   return {P,R,n,i,D,rate:(F-R)/n+(F+R)/2*i/1200};
 }
 function leaseTotal(S){let t=0;S.sach.forEach(it=>{if(it.lease&&it.lease.due==null)t+=it.lease.rate;});return t;}
@@ -2769,7 +2789,7 @@ function parts(S){
   const p={cash:Math.max(0,S.cash),gk:S.gk||0,vor:0,bank:0,sec:0,gold:0,sach:0,re:0,biz:0,debt:Math.max(0,-S.cash)};
   BANKS.forEach(b=>{p.bank+=S.tg[b.id]||0;});if(S.fv)p.bank+=S.fv.bal||0;if(S.hk)p.bank+=Math.max(0,S.hk.bal||0);S.promoAcc.forEach(a=>{p.bank+=a.bal;});S.fest.forEach(f=>{p.bank+=f.amt;});
   for(const id in S.hold){const v=S.hold[id].units*S.prices[id].p;if(id==='gold')p.gold+=v;else p.sec+=v;}p.sec+=vgValue(S)+(S.firm&&S.firm.ipo?fiValue(S):0)+fiSum(S,()=>S.firm.ipo?fiValue(S):0);
-  S.sach.forEach(it=>{p.sach+=sachValue(S,it);});
+  S.sach.forEach(it=>{p.sach+=sachValue(S,it);});(S.carOrd||[]).forEach(o=>{p.sach+=o.dep;});
   S.props.forEach(x=>{p.re+=propValue(x,S);if(x.loan)p.debt+=x.loan.bal;});p.debt+=S.lombard.bal;S.loans.forEach(l=>{p.debt+=l.bal;});
   BIZ.forEach(b=>{p.biz+=bizValue(S,b);});p.biz+=bizFrValue(S);p.biz+=(S.firm&&S.firm.ipo?0:fiValue(S))+fiSum(S,()=>S.firm.ipo?0:fiValue(S))+suValue(S);
   p.vor=S.vor.bav.bal+S.vor.priv.bal+S.vor.avd.bal;
@@ -2999,7 +3019,7 @@ function normalize(o){
   {const refund={kunden:1500,wb1:2000,plattform:8000,wb2:5000,befoerd:15000};for(const k in refund){if(S.upg&&S.upg[k]){S.cash+=refund[k];delete S.upg[k];}}}S.ach=o.ach||{};S.fresh=[];for(const k in S.hold){if(!TBY[k]){S.cash+=S.hold[k].cost||0;delete S.hold[k];}else lotsOf(S.hold[k]);}
   for(const k in S.pend){if(!k.startsWith('rei')&&!TBY[k])delete S.pend[k];}
   const mb=n=>BANKMAP[n]||n;S.fest.forEach(f=>{f.bank=mb(f.bank);});S.promos.forEach(p=>{p.bank=mb(p.bank);});S.promoAcc.forEach(p=>{p.bank=mb(p.bank);});
-  fillOffers(S,Math.random);refreshPromos(S,Math.random);S.zv=zvNorm(S.zv);S.az=azNorm(S.az);S.rAbs=+S.rAbs||0;S.sach.forEach(it=>{if(it.cx&&!(isFinite(it.cx.a)&&isFinite(it.cx.b))){delete it.cx;delete it.cfg;}});if(S.unemp&&typeof S.unemp!=='object')S.unemp=null;
+  fillOffers(S,Math.random);refreshPromos(S,Math.random);S.zv=zvNorm(S.zv);S.az=azNorm(S.az);S.rAbs=+S.rAbs||0;S.carOrd=Array.isArray(S.carOrd)?S.carOrd.filter(o=>o&&MBY[o.mid]&&o.lp>0&&isFinite(o.ab)):[];S.sach.forEach(it=>{if(!(it.rb>=0&&it.rb<1))delete it.rb;if(it.cx&&!(isFinite(it.cx.a)&&isFinite(it.cx.b))){delete it.cx;delete it.cfg;}});if(S.unemp&&typeof S.unemp!=='object')S.unemp=null;
   S.biz=o.biz||{};S.bizUp=o.bizUp&&typeof o.bizUp==='object'?o.bizUp:{};S.bizFr=o.bizFr&&typeof o.bizFr==='object'?o.bizFr:{};S.upg=o.upg||{};S.log=o.log||[];S.nwHist=(o.nwHist&&o.nwHist.length)?o.nwHist:[netWorth(S)];
   rollColl(S,Math.random);
   S.props.forEach(x=>{if(x.reiAt==null)x.reiAt=S.rei[x.lage];if(x.loan)loanFix(S,x.loan);});S.hRaise=Array.isArray(o.hRaise)?o.hRaise.filter(e=>Array.isArray(e)&&isFinite(e[0])&&isFinite(e[1])):[];
@@ -3116,19 +3136,19 @@ function secSell(S,id,amt,mode){
 function ageLabel(m,a,day){const veh=m.cat==='auto'||m.cat==='moto',by=(veh&&day!=null)?', Baujahr '+(dateOf(day).y-a):'';return (a===0?((veh&&m.brand!=='Klassiker')||m.cat==='uhr'?'Neu':'Zustand sehr gut'):'Gebraucht, '+a+' Jahre')+by;}
 function invAvail(S,m){if(!m.inv)return true;const y=dateOf(S.day).y;return y>=m.from&&y<=m.to;}
 function cfgPut(it,C){if(C){it.cfg=C.cfg;it.cx=C.cx;}return it;}
-function sachBuy(S,mid,a0,cfg){
+function sachBuy(S,mid,a0,cfg,o){
   const m=MBY[mid];if(!m||!m.ages.includes(a0))return 'Angebot unbekannt.';if(!invAvail(S,m))return 'Diese Limitierte Edition ist ausverkauft.';
-  const C=cfgPrice(S,m,a0,cfg),p=C?C.total:newPrice(S,m)*resid(m,a0);if(p>S.cash+1e-6)return 'So viel verfügbares Geld hast du nicht.';
-  S.cash-=p;S.sach.push(cfgPut({uid:S.uid++,mid,a0,day:S.day,cost:p,lease:null},C));return null;
+  const q=carQuote(S,m,a0,cfg,o),p=q.p;if(p>S.cash+1e-6)return 'So viel verfügbares Geld hast du nicht.';
+  S.cash-=p;S.sach.push(carPut({uid:S.uid++,mid,a0,day:S.day,cost:p,lease:null},q));return null;
 }
 const FINT=[12,24,36,48,60,72,84];
 function finOk(m){return m&&(m.cat==='auto'||m.cat==='moto');}
 function finCalc(S,p,down,n){const loan=Math.max(0,p-down),rate=kRate(S,{m:0.7},n),pay=annuity(loan,rate,n);return {loan,rate,pay,total:pay*n,interest:pay*n-loan,minDown:p*0.1};}
-function sachFinance(S,mid,a0,down,n,cfg){
+function sachFinance(S,mid,a0,down,n,cfg,o){
   const m=MBY[mid];if(!m||!m.ages.includes(a0))return 'Angebot unbekannt.';if(!invAvail(S,m))return 'Diese Limitierte Edition ist ausverkauft.';
   if(!finOk(m))return 'Das kann man nicht finanzieren.';
   if(!FINT.includes(n))return 'Laufzeit nicht möglich.';
-  const C=cfgPrice(S,m,a0,cfg),p=C?C.total:newPrice(S,m)*resid(m,a0);down=Math.round(Number(down)||0);
+  const q=carQuote(S,m,a0,cfg,o),p=q.p;down=Math.round(Number(down)||0);
   if(down<p*0.1-1e-6)return 'Die Bank verlangt mindestens 10 % Anzahlung ('+Math.ceil(p*0.1)+' €).';
   if(down>=p-1e-6)return 'Dann kannst du gleich bar zahlen.';
   if(down>S.cash+1e-6)return 'So viel verfügbares Geld hast du für die Anzahlung nicht.';
@@ -3136,17 +3156,42 @@ function sachFinance(S,mid,a0,down,n,cfg){
   if(c.loan<1000)return 'Der Kredit muss mindestens 1.000 € betragen.';
   if(debtService(S)+c.pay>loanCapacity(S))return 'Die Bank lehnt ab: Die Rate wäre zu hoch für dein Einkommen.';
   S.cash-=down;const uid=S.uid++;
-  S.sach.push(cfgPut({uid,mid,a0,day:S.day,cost:p,lease:null},C));
+  S.sach.push(carPut({uid,mid,a0,day:S.day,cost:p,lease:null},q));
   S.loans.push({uid:S.uid++,bank:'Autokredit',sid:uid,bal:c.loan,rate:c.rate,pay:c.pay,left:n,n,start:S.day});return null;
 }
 function sachLoan(S,uid){return S.loans.find(l=>l.sid===uid)||null;}
-function sachLease(S,mid,down,cfg){
+function sachLease(S,mid,down,cfg,o){
   const m=MBY[mid];if(!m||!m.lease)return 'Das kann man nicht leasen.';
-  const c=leaseCalc(S,m,down,cfg),C=cfgPrice(S,m,0,cfg);
+  const c=leaseCalc(S,m,down,cfg,o),q=carQuote(S,m,0,cfg,o);
   if(c.D>S.cash+1e-6)return 'So viel verfügbares Geld hast du für die Anzahlung nicht.';
   if(debtService(S)+c.rate>loanCapacity(S))return 'Die Leasinggesellschaft lehnt ab: Die Rate wäre zu hoch.';
   if(c.D>0){S.cash-=c.D;addL(S,'Leasing-Anzahlung',-c.D);}
-  S.sach.push(cfgPut({uid:S.uid++,mid,a0:0,day:S.day,cost:c.D,lease:{rate:c.rate,P:c.P,R:c.R,end:S.day+c.n*30,n:c.n,down:c.D}},C));return null;
+  S.sach.push(carPut({uid:S.uid++,mid,a0:0,day:S.day,cost:c.D,lease:{rate:c.rate,P:c.P,R:c.R,end:S.day+c.n*30,n:c.n,down:c.D}},q));return null;
+}
+// Bestellung (V145)
+function carOrdWhy(S,m,md,down,n,cfg,o){
+  if(!cfgOk(m))return 'Dieses Fahrzeug gibt es nur sofort beim Händler.';if(!['bar','fin','lea'].includes(md))return 'Unbekannte Bezahlung.';if(md==='lea'&&!m.lease)return 'Das kann man nicht leasen.';
+  const q=carQuote(S,m,0,cfg,o),dep=Math.round(q.p*CAR_DEP);if(dep>S.cash+1e-6)return 'Für die Anzahlung bei der Bestellung brauchst du '+dep+' € (10 %).';
+  if(md==='fin'){if(!FINT.includes(n))return 'Laufzeit nicht möglich.';if(down<q.p*0.1-1e-6)return 'Die Bank verlangt mindestens 10 % Anzahlung.';if(down>=q.p-1e-6)return 'Dann kannst du gleich bar zahlen.';const c=finCalc(S,q.p,down,n);if(debtService(S)+c.pay>loanCapacity(S))return 'Die Bank lehnt ab: Die Rate wäre zu hoch für dein Einkommen.';}
+  if(md==='lea'){const c=leaseCalc(S,m,down,cfg,o);if(debtService(S)+c.rate>loanCapacity(S))return 'Die Leasinggesellschaft lehnt ab: Die Rate wäre zu hoch.';}
+  return null;
+}
+function carOrder(S,mid,cfg,md,down,n,rnd){
+  const m=MBY[mid];if(!m)return 'Angebot unbekannt.';const o={rb:carRb(m)},e=carOrdWhy(S,m,md,down,n,cfg,o);if(e)return e;
+  const q=carQuote(S,m,0,cfg,o),lz=carLz(m),mo=lz[0]+Math.floor((rnd||Math.random)()*(lz[1]-lz[0]+1)),dep=Math.round(q.p*CAR_DEP);
+  S.cash-=dep;S.carOrd=S.carOrd||[];S.carOrd.push({id:S.uid++,mid,cfg:q.C?q.C.cfg:cfgNorm(m,cfg),md,down:Math.round(Number(down)||0),n:n||0,lp:q.lp,rb:o.rb,ab:S.day+mo*30,dep,day:S.day});
+  logMsg(S,mName(m)+' bestellt: Lieferung in etwa '+mo+' Monaten, '+Math.round(o.rb*100)+' % Rabatt, Anzahlung '+dep+' €.');return null;
+}
+function carOrdPrice(o){return o.lp*(1-o.rb);}
+function carStorno(S,id,why){const i=(S.carOrd||[]).findIndex(o=>o.id===id);if(i<0)return 'Bestellung nicht gefunden.';const o=S.carOrd[i],fee=Math.round(carOrdPrice(o)*CAR_STORNO);
+  S.cash+=o.dep;S.cash-=fee;addL(S,'Auto-Bestellung storniert',-fee);S.carOrd.splice(i,1);logMsg(S,(why||'Bestellung storniert')+': '+mName(MBY[o.mid])+', Stornogebühr '+fee+' €.');return null;}
+function carDeliver(S){
+  if(!S.carOrd||!S.carOrd.length)return;
+  S.carOrd.slice().forEach(o=>{if(S.day<o.ab)return;const m=MBY[o.mid];if(!m){S.carOrd.splice(S.carOrd.indexOf(o),1);return;}
+    S.cash+=o.dep;const oo={rb:o.rb,lp:o.lp},d=o.md==='bar'?0:Math.max(o.down,o.dep);
+    const e=o.md==='fin'?sachFinance(S,o.mid,0,d,o.n,o.cfg,oo):o.md==='lea'?sachLease(S,o.mid,o.down,o.cfg,oo):sachBuy(S,o.mid,0,o.cfg,oo);
+    if(e){S.cash-=o.dep;carStorno(S,o.id,'Lieferung geplatzt ('+e.replace(/\.$/,'')+')');return;}
+    S.carOrd.splice(S.carOrd.indexOf(o),1);logMsg(S,'Dein neues Auto ist da: '+mName(m)+'.');});
 }
 // Leasing-Ende: Restwert kaufen, finanzieren, abgeben (neu leasen läuft über die Anzeige)
 const LEASE_GRACE=60;
@@ -4239,7 +4284,7 @@ function monthly(S,rnd){
   S.offers=S.offers.filter(()=>rnd()>0.25);
   gOffers(S);
   checkAch(S);
-  fillOffers(S,rnd);zvMonth(S);
+  fillOffers(S,rnd);zvMonth(S);carDeliver(S);
   refreshPromos(S,rnd);
 }
 
@@ -4378,7 +4423,7 @@ function pc(x,d){d=d==null?2:d;return x.toLocaleString('de-DE',{minimumFractionD
 
 const KEY='vermoegensfabrik-v2';
 // Versionsnummer, bei jeder Veröffentlichung hochzählen (bauen-web.sh liest sie hier)
-const VF_VERSION='144';
+const VF_VERSION='146';
 const $=id=>document.getElementById(id);
 const TAB_ICONS={
   uebers:'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
@@ -4774,7 +4819,8 @@ function groupModels(list,brand){
 function vSach(){
   let h='<section><h2>Gold</h2>'+secRow(GOLD)+'<p class="note pad">Gold zahlt keine Zinsen, wird in Krisen aber oft gesucht. Kauf und Verkauf haben einen Aufschlag.</p></section>';
   h+='<section><h2>Mein Besitz</h2>';
-  if(!S.sach.length)h+='<p class="note pad" style="margin-top:0">Noch nichts im Besitz. Unten findest du den Händler.</p>';
+  (S.carOrd||[]).forEach(o=>{const m=MBY[o.mid],mo=Math.max(0,Math.ceil((o.ab-S.day)/30));h+='<div class="row"><div><span class="name">'+mName(m)+'</span><span class="tag">Bestellt</span></div><div class="val">'+eur(carOrdPrice(o))+'</div><div class="meta">Ausstattung: '+(cfgTxt(m,{cfg:o.cfg})||'Grundausstattung')+'<br>Lieferung '+(mo?'in etwa '+mo+' Monat'+(mo>1?'en':''):'diesen Monat')+' · '+(o.md==='fin'?'wird finanziert':o.md==='lea'?'wird geleast':'bar')+' · '+Math.round(o.rb*100)+' % Rabatt · Anzahlung '+eur(o.dep)+'</div><div class="acts"><button class="btn" data-act="carst" data-id="'+o.id+'">Stornieren</button></div></div>';});
+  if(!S.sach.length&&!(S.carOrd||[]).length)h+='<p class="note pad" style="margin-top:0">Noch nichts im Besitz. Unten findest du den Händler.</p>';
   S.sach.forEach(it=>{
     const m=MBY[it.mid],mv=sachMarket(S,it),pl=it.lease?0:mv/it.cost-1;
     h+='<div class="row"><div><span class="name"'+(it.lease?'':' data-act="ichart" data-id="'+it.uid+'"')+'>'+itName(it)+'</span><span class="tag">'+(it.lease?'Leasing':ageLabel(m,it.a0,it.day))+' · Status +'+Math.round((m.status+(it.cx&&it.cx.s||0))*(it.lease?0.7:1))+'</span></div>'+
@@ -5947,6 +5993,7 @@ function act(a,id,fi){
   if(a==='bizsell'){const e=bizSell(S,id);if(e)return toast(e);return commit();}
   if(a==='upbuy'){const e=upBuy(S,id);if(e)return toast(e);toast('Gekauft.');return commit();}
   if(a==='rebuy')return openPropBuy(Number(id));
+  if(a==='carst'){const o=(S.carOrd||[]).find(q=>q.id===Number(id));if(!o)return;return dlg('Bestellung stornieren','<p class="dn">'+mName(MBY[o.mid])+': Der Händler behält 15 % vom Preis als Stornogebühr ('+eur(carOrdPrice(o)*CAR_STORNO)+'). Deine Anzahlung von '+eur(o.dep)+' wird damit verrechnet.</p>',[{t:'Behalten'},{t:'Stornieren',pri:true,f:()=>{const e=carStorno(S,o.id);if(e)toast(e);dirty=true;saveLocal();}}]);}
   if(a==='azpct')return openAzPct();
   if(a==='azsab')return openAzSab();
   if(a==='azsabx')return dlg('Sabbatical abbrechen','<p class="dn">Dein Zeitkonto wird ausgezahlt, ab dem nächsten Monat bekommst du wieder dein volles Gehalt.</p>',[{t:'Abbrechen'},{t:'Abbrechen und auszahlen',pri:true,f:()=>{const e=azSabStop(S);if(e)toast(e);dirty=true;saveLocal();}}]);
@@ -6083,45 +6130,49 @@ function openSachBuy(mid,pre){
   const cfB=cfOk?'<div id="cbox"><h3 style="margin:12px 0 2px;font-size:15px">Konfigurieren</h3><p class="dn" style="margin:0">Wie beim Händler: Ausstattung kostet Aufpreis und verliert schneller an Wert als das Auto selbst.</p>'+
     sel('cl','Ausstattungslinie',CFG_LINE.map((o,i)=>[o.id,cfgLineN(m,i)]),'b')+sel('cm',cfgEv(m)?'Batterie und Antrieb':'Motor',cfgMots(m).map(o=>[o.id,o.n]),'b')+sel('cc','Lack',CFG_COL.map(o=>[o.id,o.n]),'u')+sel('cr','Räder',CFG_RIM.map(o=>[o.id,o.n]),'s')+
     '<label class="dl">Pakete und Extras</label><div id="cpk">'+cfgPaks(m).map(o=>'<label class="chk"><input type="checkbox" class="cfgi" value="'+o.id+'"> <span>'+o.n+' <small id="cpv_'+o.id+'"></small></span></label>').join('')+'</div></div>':'';
-  const body='<p class="dn">'+mName(m)+'</p>'+cond+payer+cfB+
+  const lz=carLz(m),kartB=cfOk?'<label class="dl" for="kart">Kaufart</label><select id="kart" class="inp"><option value="best">Bestellen nach Wunsch (Lieferung in '+lz[0]+'–'+lz[1]+' Monaten, '+Math.round(carRb(m)*100)+' % Rabatt)</option><option value="lag">Vom Lager (sofort, feste Ausstattung, '+Math.round(carRb(m,true)*100)+' % Rabatt)</option></select>':'';
+  const body='<p class="dn">'+mName(m)+'</p>'+cond+kartB+payer+cfB+
     '<div id="fbox" style="display:none"><label class="dl" for="fd">Anzahlung: <b id="fdv"></b></label><input id="fd" type="range" min="0" max="100" step="1" value="30"><label class="dl" for="fn">Laufzeit</label><select id="fn" class="inp">'+FINT.map(n=>'<option value="'+n+'"'+(n===48?' selected':'')+'>'+n+' Monate</option>').join('')+'</select></div>'+
     '<div id="lbox" style="display:none"><label class="dl" for="dp">Leasing-Anzahlung: <b id="dpv"></b></label><input id="dp" type="range" min="0" max="'+Math.floor(leaseMaxDown(S,m)/500)*500+'" step="500" value="0"></div>'+
     '<div class="kv" id="sinfo"></div><p class="derr" id="derr"></p>';
   const age=()=>m.ages.length>1?Number($('cnd').value):0;
   const mode=()=>$('pay')?$('pay').value:'bar';
   const down=()=>$('dp')?Number($('dp').value):0;
-  const cfg=()=>cfOk&&age()===0?{l:$('cl').value,mo:$('cm').value,c:$('cc').value,r:$('cr').value,x:[...document.querySelectorAll('#cpk input:checked')].map(i=>i.value)}:null;
-  const price=()=>{const C=cfgPrice(S,m,age(),cfg());return C?C.total:newPrice(S,m)*resid(m,age());};
+  const nw=()=>cfOk&&age()===0,lag=()=>nw()&&$('kart').value==='lag';
+  const cfg=()=>!nw()?null:lag()?CAR_LAGER:{l:$('cl').value,mo:$('cm').value,c:$('cc').value,r:$('cr').value,x:[...document.querySelectorAll('#cpk input:checked')].map(i=>i.value)};
+  const oo=()=>nw()?{rb:carRb(m,lag())}:null,quote=()=>carQuote(S,m,age(),cfg(),oo());
+  const price=()=>quote().p;
   const fdown=()=>{const p=price(),lo=Math.ceil(p*0.1/100)*100,hi=Math.floor((p-1000)/100)*100;return {lo,hi,v:Math.max(lo,Math.min(hi,Math.round(Number($('fd').value)/100)*100))};};
   const upd=()=>{
     const a=age(),p=price(),md=mode();
     $('fbox').style.display=md==='fin'?'':'none';$('lbox').style.display=md==='lea'?'':'none';
     if(md==='lea'&&a!==0){$('pay').value='bar';return upd();}
     if(md==='fin'){const s=$('fd');const lo=Math.ceil(p*0.1/100)*100,hi=Math.max(lo,Math.floor((p-1000)/100)*100);if(s.dataset.p!==String(Math.round(p))){s.dataset.p=String(Math.round(p));s.min=lo;s.max=hi;s.step=100;s.value=Math.max(lo,Math.min(hi,Math.round(p*0.3/100)*100));}}
-    const C=cfgPrice(S,m,a,cfg());if($('cbox'))$('cbox').style.display=cfOk&&a===0?'':'none';
+    const Q=quote(),C=Q.C;if($('cbox'))$('cbox').style.display=nw()&&!lag()?'':'none';if($('kart')){const dd=a===0?'':'none';$('kart').style.display=dd;$('kart').previousElementSibling.style.display=dd;}
     if(C){cfgPaks(m).forEach(o=>{const e=$('cpv_'+o.id);if(e)e.textContent='+'+eur(Math.max(o.p*C.base,cfgMin(S,m,o,C.base)));});
-      const dp=$('dp');if(dp){const mx=Math.floor(leaseMaxDown(S,m,cfg())/500)*500;if(dp.max!==String(mx)){dp.max=mx;if(Number(dp.value)>mx)dp.value=mx;}}}
+      const dp=$('dp');if(dp){const mx=Math.floor(leaseMaxDown(S,m,cfg(),oo())/500)*500;if(dp.max!==String(mx)){dp.max=mx;if(Number(dp.value)>mx)dp.value=mx;}}}
     if($('dpv'))$('dpv').textContent=eur(down());
-    let h=(C?'<span>Grundpreis</span><span>'+eur(C.base)+'</span>'+C.items.filter(i=>i.v>0).map(i=>'<span style="padding-left:10px"><small>'+i.grp+': '+i.n+'</small></span><span><small>+'+eur(i.v)+'</small></span>').join('')+(C.ex>0?'<span>Ausstattung zusammen</span><span>+'+eur(C.ex)+' ('+pc(C.ex/C.base*100,0)+')</span><span>Davon nach 2 Jahren noch im Wert</span><span>ca. '+eur(C.cx.b*C.base)+'</span>':''):'')+'<span>Kaufpreis</span><span>'+eur(p)+'</span><span>Verfügbar</span><span>'+eur(S.cash)+'</span><span>Status</span><span>+'+(m.status+(C?C.cx.s:0))+'</span>';
+    let h=(Q.used||lag()?'<span>Ausstattung</span><span>'+(cfgTxt(m,{cfg:C.cfg})||'Grundausstattung')+'</span>':'')+(C&&!Q.used&&C.ex>0?'<span>Grundpreis</span><span>'+eur(C.base)+'</span>'+C.items.filter(i=>i.v>0).map(i=>'<span style="padding-left:10px"><small>'+i.grp+': '+i.n+'</small></span><span><small>+'+eur(i.v)+'</small></span>').join('')+(C.ex>0?'<span>Ausstattung zusammen</span><span>+'+eur(C.ex)+' ('+pc(C.ex/C.base*100,0)+')</span><span>Davon nach 2 Jahren noch im Wert</span><span>ca. '+eur(C.cx.b*C.base)+'</span>':''):'')+(Q.rb>0?'<span>Listenpreis</span><span>'+eur(Q.lp)+'</span><span>Händlerrabatt '+Math.round(Q.rb*100)+' %</span><span class="pos">−'+eur(Q.lp-p)+'</span>':'')+'<span>Kaufpreis</span><span>'+eur(p)+'</span>'+(nw()&&!lag()?'<span>Lieferung</span><span>in '+lz[0]+'–'+lz[1]+' Monaten. Bei Bestellung 10 % Anzahlung ('+eur(p*CAR_DEP)+'), der Rest'+(mode()==='bar'?'':', Kredit oder Leasing')+' bei Lieferung. Storno kostet 15 %.</span>':'')+'<span>Verfügbar</span><span>'+eur(S.cash)+'</span><span>Status</span><span>+'+(m.status+(C?C.cx.s:0))+'</span>';
     if(m.upkeep)h+='<span>Unterhalt und Versicherung</span><span>'+eur(p*m.upkeep)+' im Jahr</span>';
     if(m.dep<0)h+='<span>Wertverlust</span><span>ca. '+pc(-m.dep*100,0)+' im Jahr</span>';
     if(m.inv)h+='<span>Wertentwicklung</span><span>Limitierte Auflage: kann zum Sammlerstück werden oder an Wert verlieren</span>';
-    if(md==='lea'){const c=leaseCalc(S,m,down(),cfg());h+='<span class="sep"></span><span>Leasing, '+c.n+' Monate</span><span>'+eur(c.rate)+' im Monat</span><span>Anzahlung</span><span>'+eur(c.D)+'</span><span>Zins</span><span>'+pc(c.i,1)+'</span><span>Danach</span><span>Rückgabe, kein Eigentum</span>';}
+    if(md==='lea'){const c=leaseCalc(S,m,down(),cfg(),oo());h+='<span class="sep"></span><span>Leasing, '+c.n+' Monate</span><span>'+eur(c.rate)+' im Monat</span><span>Anzahlung</span><span>'+eur(c.D)+'</span><span>Zins</span><span>'+pc(c.i,1)+'</span><span>Danach</span><span>Rückgabe, kein Eigentum</span>';}
     if(md==='fin'){const d=Number($('fd').value),n=Number($('fn').value),c=finCalc(S,p,d,n);$('fdv').textContent=eur(d)+' ('+pc(d/p*100,0)+')';
       h+='<span class="sep"></span><span>Kredit</span><span>'+eur(c.loan)+'</span><span>Zins eff.</span><span>'+pc(c.rate)+'</span><span>Rate im Monat</span><span>'+eur(c.pay)+'</span><span>Zinskosten gesamt</span><span>'+eur(c.interest)+'</span><span>Alle Raten zusammen</span><span>'+eur(debtService(S)+c.pay)+' von '+eur(loanCapacity(S))+' erlaubt</span><span>Danach</span><span>Das Fahrzeug gehört dir</span>';}
     $('sinfo').innerHTML=h;
-    const ok=$('ma').children[1];if(ok)ok.textContent=md==='fin'?'Finanzieren':(md==='lea'?'Leasen':'Kaufen');
+    const ok=$('ma').children[1];if(ok)ok.textContent=nw()&&!lag()?'Bestellen':md==='fin'?'Finanzieren':(md==='lea'?'Leasen':'Kaufen');
   };
   const go=()=>{
     const md=mode();let e;
-    if(md==='fin')e=sachFinance(S,mid,age(),Number($('fd').value),Number($('fn').value),cfg());
-    else if(md==='lea')e=sachLease(S,mid,down(),cfg());
-    else e=sachBuy(S,mid,age(),cfg());
+    if(nw()&&!lag()){e=carOrder(S,mid,cfg(),md,md==='fin'?Number($('fd').value):md==='lea'?down():0,md==='fin'?Number($('fn').value):0,Math.random);if(e){derr(e);return false;}dirty=true;saveLocal();return toast(mName(m)+' bestellt. Du bekommst Bescheid, wenn es da ist.');}
+    if(md==='fin')e=sachFinance(S,mid,age(),Number($('fd').value),Number($('fn').value),cfg(),oo());
+    else if(md==='lea')e=sachLease(S,mid,down(),cfg(),oo());
+    else e=sachBuy(S,mid,age(),cfg(),oo());
     if(e){derr(e);return false;}dirty=true;saveLocal();
     toast(md==='lea'?'Leasingvertrag abgeschlossen.':(md==='fin'?mName(m)+' finanziert.':mName(m)+' gekauft.'));
   };
   dlg(cfOk?'Auto kaufen und konfigurieren':'Sachwert kaufen',body,[{t:'Abbrechen'},{t:'Kaufen',pri:true,f:go}],()=>{
-    if(pre&&$('pay')&&[...$('pay').options].some(o=>o.value===pre))$('pay').value=pre;['cnd','pay','fn'].forEach(i=>{if($(i))$(i).addEventListener('change',upd);});document.querySelectorAll('#mb .cfgi').forEach(e=>e.addEventListener('change',upd));['dp','fd'].forEach(i=>{if($(i))$(i).addEventListener('input',upd);});upd();});
+    if(pre&&$('pay')&&[...$('pay').options].some(o=>o.value===pre))$('pay').value=pre;['cnd','pay','fn','kart'].forEach(i=>{if($(i))$(i).addEventListener('change',upd);});document.querySelectorAll('#mb .cfgi').forEach(e=>e.addEventListener('change',upd));['dp','fd'].forEach(i=>{if($(i))$(i).addEventListener('input',upd);});upd();});
 }
 function openLeaseEnd(uid){
   const it=S.sach.find(o=>o.uid===uid);if(!it||!it.lease||it.lease.due==null)return;it.lease.shown=true;
